@@ -15,6 +15,7 @@ import { getSupabase } from './supabaseClient';
 import { hasShiftEnded } from './util';
 import type {
   AcceptOfferResult,
+  AdminSnapshot,
   Account,
   Booking,
   Business,
@@ -721,6 +722,23 @@ export class SupabaseBackend implements Backend {
       shift: row.shifts ? toShift(row.shifts) : undefined,
     }));
   }
+  /**
+   * Deliberately unimplemented.
+   *
+   * Every read here runs as the signed-in user under row-level security, which
+   * is what keeps one worker from reading another's profile or résumé. An
+   * admin view needs the opposite, and doing that from the client would mean
+   * shipping a service-role key into the bundle — handing every user the
+   * ability to read the entire database.
+   *
+   * The real one belongs behind a server-side admin role with an audit trail.
+   */
+  async adminSnapshot(): Promise<AdminSnapshot> {
+    throw new Error(
+      'The back office is not available against the live backend yet. It needs a server-side admin role; see BIG-93.',
+    );
+  }
+
   async listTimesheets(): Promise<Booking[]> {
     const id = await this.uid();
     const { data, error } = await this.sb

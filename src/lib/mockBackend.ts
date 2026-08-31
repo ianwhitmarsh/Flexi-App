@@ -30,6 +30,7 @@ import {
 } from './seed';
 import type {
   AcceptOfferResult,
+  AdminSnapshot,
   Account,
   Booking,
   Business,
@@ -46,6 +47,7 @@ import type {
   SwipeResult,
   WorkerProfile,
 } from './types';
+import { shiftHours } from './earnings';
 import { hasShiftEnded, shiftEndsAt, shiftStartsAt, uid } from './util';
 
 interface StoredAccount {
@@ -849,6 +851,92 @@ export class MockBackend implements Backend {
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+  /**
+   * Cross-tenant, unlike everything else here. Safe in the demo backend
+   * because the whole database is local fixture data — the live one refuses.
+   */
+  async adminSnapshot(): Promise<AdminSnapshot> {
+    await this.load();
+    const db = this.data;
+
+    const grossOf = (b: Booking) => {
+      const shift = db.shifts.find((s) => s.id === b.shiftId);
+      if (!shift) return 0;
+      return Math.round(shiftHours(shift) * shift.payRateCents);
+    };
+
+    const workerAccounts = Object.values(db.accounts).filter((a) => a.worker);
+    const businessAccounts = Object.values(db.accounts).filter((a) => a.business);
+    const completed = db.bookings.filter((b) => b.status === 'completed');
+    const pending = db.bookings.filter((b) => b.status === 'confirmed');
+
+    const workers = workerAccounts
+      .map((a) => {
+        const mine = completed.filter((b) => b.workerId === a.userId);
+        return {
+          id: a.userId,
+          fullName: a.worker!.fullName,
+          city: a.worker!.city,
+          headline: a.worker!.headline,
+          payrollStatus: a.worker!.payrollStatus ?? 'not_started',
+          shiftsWorked: mine.length,
+          grossEarnedCents: mine.reduce((sum, b) => sum + grossOf(b), 0),
+          avatarUrl: a.worker!.avatarUrl,
+        };
+      })
+      .sort((x, y) => y.grossEarnedCents - x.grossEarnedCents);
+
+    const businesses = businessAccounts
+      .map((a) => {
+        const posted = db.shifts.filter((s) => s.businessId === a.userId);
+        const theirs = completed.filter((b) => b.businessId === a.userId);
+        return {
+          id: a.userId,
+          companyName: a.business!.companyName,
+          category: a.business!.category,
+          city: a.business!.city,
+          shiftsPosted: posted.length,
+          shiftsFilled: posted.filter((s) => s.status === 'filled').length,
+          grossSpendCents: theirs.reduce((sum, b) => sum + grossOf(b), 0),
+        };
+      })
+      .sort((x, y) => y.grossSpendCents - x.grossSpendCents);
+
+    const recentBookings = [...db.bookings]
+      .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
+      .slice(0, 25)
+      .map((b) => {
+        const shift = db.shifts.find((s) => s.id === b.shiftId);
+        return {
+          id: b.id,
+          workerName: db.accounts[b.workerId]?.worker?.fullName ?? b.workerId,
+          companyName: db.accounts[b.businessId]?.business?.companyName ?? b.businessId,
+          shiftTitle: shift?.title ?? 'Shift',
+          date: shift?.date ?? b.createdAt.slice(0, 10),
+          status: b.status,
+          grossCents: grossOf(b),
+        };
+      });
+
+    return {
+      generatedAt: new Date().toISOString(),
+      totals: {
+        workers: workerAccounts.length,
+        businesses: businessAccounts.length,
+        shiftsPosted: db.shifts.length,
+        shiftsOpen: db.shifts.filter((s) => s.status === 'open').length,
+        shiftsFilled: db.shifts.filter((s) => s.status === 'filled').length,
+        offersSent: db.offers.length,
+        bookings: db.bookings.length,
+        grossPaidCents: completed.reduce((sum, b) => sum + grossOf(b), 0),
+        pendingApprovalCents: pending.reduce((sum, b) => sum + grossOf(b), 0),
+      },
+      workers,
+      businesses,
+      recentBookings,
+    };
+  }
+
   async listTimesheets(): Promise<Booking[]> {
     await this.load();
     const meId = this.me().userId;

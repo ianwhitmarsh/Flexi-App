@@ -692,6 +692,21 @@ const HISTORY_TEMPLATES: {
 /** Shifts per month, cycled so volume varies month to month like real work. */
 const SHIFTS_PER_MONTH = [5, 7, 4, 8, 6, 9, 5, 7, 6, 4, 8, 7];
 
+/**
+ * Who worked the history. Weighted rather than even: Jordan is the account the
+ * demo signs in as, so his Earnings tab needs depth, but a marketplace where
+ * one worker did every shift is not a marketplace. The others carry enough to
+ * make the back office read like a real roster.
+ */
+const HISTORY_WORKERS = [
+  'wk_jordan', 'wk_jordan', 'wk_jordan',
+  'wk_mia', 'wk_ana', 'wk_jordan',
+  'wk_ty', 'wk_marcus', 'wk_jordan',
+  'wk_sofia', 'wk_hannah', 'wk_omar',
+  'wk_jordan', 'wk_caleb', 'wk_grace',
+  'wk_devon', 'wk_lena', 'wk_ruben',
+];
+
 function buildHistory(): { shifts: Shift[]; bookings: { id: string; shiftId: string; workerId: string; businessId: string; createdAt: string }[] } {
   const shifts: Shift[] = [];
   const bookings: { id: string; shiftId: string; workerId: string; businessId: string; createdAt: string }[] = [];
@@ -728,7 +743,7 @@ function buildHistory(): { shifts: Shift[]; bookings: { id: string; shiftId: str
       bookings.push({
         id: `bk_hist_${monthsBack}_${i}`,
         shiftId: id,
-        workerId: 'wk_jordan',
+        workerId: HISTORY_WORKERS[n % HISTORY_WORKERS.length],
         businessId: t.businessId,
         createdAt: d.toISOString(),
       });
@@ -743,5 +758,5 @@ const HISTORY = buildHistory();
 /** Past shifts backing the demo worker's earnings history. */
 export const SEED_HISTORY_SHIFTS: Shift[] = HISTORY.shifts;
 
-/** Completed bookings for that history. All belong to `wk_jordan`. */
+/** Completed bookings for that history, spread across the seeded workers. */
 export const SEED_HISTORY_BOOKINGS = HISTORY.bookings;

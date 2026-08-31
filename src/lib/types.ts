@@ -310,3 +310,58 @@ export interface ResumeFile {
   mimeType?: string;
   size?: number;
 }
+
+// ---- back office ----
+
+/**
+ * Everything the internal dashboard renders, aggregated in one read.
+ *
+ * This is deliberately a single snapshot rather than a set of list endpoints:
+ * it exists for an operator looking at the whole marketplace, and shaping it
+ * this way keeps the read in one auditable place instead of scattering
+ * cross-tenant queries through the backend.
+ */
+export interface AdminSnapshot {
+  generatedAt: string;
+  totals: {
+    workers: number;
+    businesses: number;
+    shiftsPosted: number;
+    shiftsOpen: number;
+    shiftsFilled: number;
+    offersSent: number;
+    bookings: number;
+    /** Gross wages across completed work, in cents. */
+    grossPaidCents: number;
+    /** Completed work still awaiting employer approval, in cents. */
+    pendingApprovalCents: number;
+  };
+  workers: {
+    id: string;
+    fullName: string;
+    city: string;
+    headline: string;
+    payrollStatus: PayrollStatus;
+    shiftsWorked: number;
+    grossEarnedCents: number;
+    avatarUrl?: string;
+  }[];
+  businesses: {
+    id: string;
+    companyName: string;
+    category: string;
+    city: string;
+    shiftsPosted: number;
+    shiftsFilled: number;
+    grossSpendCents: number;
+  }[];
+  recentBookings: {
+    id: string;
+    workerName: string;
+    companyName: string;
+    shiftTitle: string;
+    date: string;
+    status: BookingStatus;
+    grossCents: number;
+  }[];
+}

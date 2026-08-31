@@ -33,6 +33,12 @@ function AuthGate() {
     // one branch through in every direction.
     const inLegal = root === 'legal';
     if (inLegal) return;
+    // The back office is an internal tool, not part of the worker/employer
+    // app, so the sign-in-and-onboard gate does not apply to it. It is only
+    // reachable against the demo backend — `adminSnapshot` refuses on the live
+    // one — and a real deployment needs its own admin auth before this route
+    // is exposed anywhere public. See BIG-93.
+    if (root === 'admin') return;
 
     if (!account) {
       if (!inAuth) router.replace('/(auth)/welcome');
@@ -77,6 +83,7 @@ function AuthGate() {
       <Stack.Screen name="match/[id]" />
       <Stack.Screen name="shift/new" options={{ presentation: 'modal' }} />
       <Stack.Screen name="shift/[id]/interested" />
+      <Stack.Screen name="admin/index" />
       <Stack.Screen name="worker/[id]" />
       <Stack.Screen name="legal/index" />
       <Stack.Screen name="legal/[doc]" />

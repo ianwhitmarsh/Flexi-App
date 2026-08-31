@@ -6,6 +6,7 @@
 
 import type {
   AcceptOfferResult,
+  AdminSnapshot,
   Account,
   Booking,
   Business,
@@ -127,6 +128,19 @@ export interface Backend {
   listTimesheets(): Promise<Booking[]>;
   /** Approve a worked shift, moving the booking to `completed`. */
   approveTimesheet(bookingId: string): Promise<void>;
+  // ---- back office ----
+  /**
+   * A cross-tenant view of the whole marketplace, for the internal dashboard.
+   *
+   * Every other method on this interface is scoped to the caller. This one is
+   * not, so it is the one place that must never be reachable by a worker or an
+   * employer. The Supabase implementation refuses outright: reading every
+   * profile would mean bypassing the row-level security that makes résumés and
+   * worker records private, and that needs a real admin role and an audit
+   * trail rather than a client-side call.
+   */
+  adminSnapshot(): Promise<AdminSnapshot>;
+
   /** Store an Expo push token for the signed-in user. */
   registerPushToken(token: string): Promise<void>;
 
