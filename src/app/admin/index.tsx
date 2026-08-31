@@ -11,7 +11,7 @@
  */
 
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -58,6 +58,7 @@ function Pill({ value }: { value: string }) {
 
 export default function AdminDashboard() {
   const { backend } = useSession();
+  const router = useRouter();
   const [data, setData] = useState<AdminSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -152,6 +153,10 @@ export default function AdminDashboard() {
           </View>
         </View>
 
+        <Text style={styles.hint}>
+          Rows in Workers, Employers and Shifts open the full record and its activity trail.
+        </Text>
+
         <View style={styles.nav}>
           {SECTIONS.map((s) => (
             <Pressable
@@ -207,7 +212,7 @@ export default function AdminDashboard() {
         {section === 'Workers' && (
           <Table cols={[['Worker', 2.2], ['Contact', 1.8], ['Skills', 1.8], ['Payroll', 1], ['Interest', 0.7], ['Offers', 0.7], ['Shifts', 0.7], ['Hours', 0.7], ['Earned', 1]]}>
             {rows.workers.map((w) => (
-              <Row key={w.id}>
+              <Row key={w.id} onPress={() => router.push(`/admin/worker/${w.id}`)}>
                 <Cell flex={2.2}>
                   <View style={styles.nameCell}>
                     <Avatar name={w.fullName} size={30} url={w.avatarUrl} />
@@ -241,7 +246,7 @@ export default function AdminDashboard() {
         {section === 'Employers' && (
           <Table cols={[['Employer', 1.8], ['Contact', 1.6], ['About', 2.4], ['Posted', 0.7], ['Open', 0.7], ['Filled', 0.7], ['Interest', 0.8], ['Offers', 0.7], ['Spend', 1.1]]}>
             {rows.businesses.map((b) => (
-              <Row key={b.id}>
+              <Row key={b.id} onPress={() => router.push(`/admin/business/${b.id}`)}>
                 <Cell flex={1.8}>
                   <Text style={styles.td} numberOfLines={1}>{b.companyName}</Text>
                   <Text style={styles.tdMuted} numberOfLines={1}>{b.category} · {b.city}</Text>
@@ -268,7 +273,7 @@ export default function AdminDashboard() {
         {section === 'Shifts' && (
           <Table cols={[['Shift', 2], ['Employer', 1.4], ['When', 1.6], ['Pay', 0.9], ['Mode', 0.8], ['Status', 0.9], ['Interest', 0.7], ['Offers', 0.7], ['Booked', 1.2]]}>
             {rows.shifts.map((s) => (
-              <Row key={s.id}>
+              <Row key={s.id} onPress={() => router.push(`/admin/shift/${s.id}`)}>
                 <Cell flex={2}>
                   <Text style={styles.td} numberOfLines={1}>{s.title}</Text>
                   <Text style={styles.tdMuted} numberOfLines={1}>{s.role} · {s.location}</Text>
@@ -380,7 +385,19 @@ function Table({ cols, children }: { cols: [string, number][]; children: React.R
   );
 }
 
-const Row = ({ children }: { children: React.ReactNode }) => <View style={styles.tr}>{children}</View>;
+/** A row is a link when it has somewhere to go, and inert when it does not. */
+function Row({ children, onPress }: { children: React.ReactNode; onPress?: () => void }) {
+  if (!onPress) return <View style={styles.tr}>{children}</View>;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="link"
+      style={({ pressed }) => [styles.tr, styles.trLink, pressed && styles.trPressed]}
+    >
+      {children}
+    </Pressable>
+  );
+}
 
 const Cell = ({
   children,
@@ -463,6 +480,8 @@ const styles = StyleSheet.create({
     borderBottomColor: palette.border,
   },
   thead: { backgroundColor: palette.cardAlt },
+  trLink: { cursor: 'pointer' } as any,
+  trPressed: { backgroundColor: palette.cardAlt },
   th: { fontSize: 10.5, fontWeight: '800', color: palette.textFaint, textTransform: 'uppercase', letterSpacing: 0.4 },
   td: { fontSize: 13, color: palette.text, fontWeight: '600' },
   tdMuted: { fontSize: 12.5, color: palette.textMuted },
@@ -480,5 +499,6 @@ const styles = StyleSheet.create({
   pillMuted: { backgroundColor: palette.chipBg },
   pillText: { fontSize: 10.5, fontWeight: '800', textTransform: 'capitalize' },
 
+  hint: { fontSize: 12.5, color: palette.textFaint },
   footnote: { fontSize: 12, color: palette.textFaint, lineHeight: 18, marginTop: 4 },
 });

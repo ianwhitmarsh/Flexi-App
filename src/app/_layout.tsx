@@ -84,6 +84,7 @@ function AuthGate() {
       <Stack.Screen name="shift/new" options={{ presentation: 'modal' }} />
       <Stack.Screen name="shift/[id]/interested" />
       <Stack.Screen name="admin/index" />
+      <Stack.Screen name="admin/[kind]/[id]" />
       <Stack.Screen name="worker/[id]" />
       <Stack.Screen name="legal/index" />
       <Stack.Screen name="legal/[doc]" />

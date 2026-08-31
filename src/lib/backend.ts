@@ -6,6 +6,8 @@
 
 import type {
   AcceptOfferResult,
+  AdminRecord,
+  AdminRecordKind,
   AdminSnapshot,
   Account,
   Booking,
@@ -140,6 +142,11 @@ export interface Backend {
    * trail rather than a client-side call.
    */
   adminSnapshot(): Promise<AdminSnapshot>;
+  /**
+   * One entity and everything that happened to it, for the back office. Same
+   * cross-tenant caveat as `adminSnapshot`. Null when the id is unknown.
+   */
+  adminRecord(kind: AdminRecordKind, id: string): Promise<AdminRecord | null>;
 
   /** Store an Expo push token for the signed-in user. */
   registerPushToken(token: string): Promise<void>;

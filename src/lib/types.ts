@@ -429,3 +429,48 @@ export interface AdminSnapshot {
     lastMessageAt?: string;
   }[];
 }
+
+/** One thing that happened, for a back-office activity trail. */
+export interface AdminEvent {
+  /** ISO timestamp. The trail is sorted on this, newest first. */
+  at: string;
+  kind:
+    | 'shift_posted'
+    | 'interest'
+    | 'offer_sent'
+    | 'offer_accepted'
+    | 'offer_declined'
+    | 'offer_filled'
+    | 'booked'
+    | 'completed'
+    | 'message'
+    | 'shift_closed';
+  /** One line, already written for a human. */
+  summary: string;
+  detail?: string;
+  amountCents?: number;
+}
+
+export type AdminRecordKind = 'worker' | 'business' | 'shift';
+
+/**
+ * One entity's full record: its fields, and everything that happened to it.
+ *
+ * Deliberately generic across the three kinds. A worker, an employer and a
+ * shift differ in which facts they carry, not in how an operator reads them —
+ * so they share one shape and one screen rather than three near-identical ones.
+ */
+export interface AdminRecord {
+  kind: AdminRecordKind;
+  id: string;
+  title: string;
+  subtitle: string;
+  avatarUrl?: string;
+  /** Labelled fields, rendered in order. */
+  facts: { label: string; value: string }[];
+  /** Headline numbers for this entity. */
+  stats: { label: string; value: string }[];
+  /** Longer prose — a bio, or a shift description. */
+  notes?: string;
+  timeline: AdminEvent[];
+}

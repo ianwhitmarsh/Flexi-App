@@ -15,6 +15,8 @@ import { getSupabase } from './supabaseClient';
 import { hasShiftEnded } from './util';
 import type {
   AcceptOfferResult,
+  AdminRecord,
+  AdminRecordKind,
   AdminSnapshot,
   Account,
   Booking,
@@ -734,6 +736,13 @@ export class SupabaseBackend implements Backend {
    * The real one belongs behind a server-side admin role with an audit trail.
    */
   async adminSnapshot(): Promise<AdminSnapshot> {
+    throw new Error(
+      'The back office is not available against the live backend yet. It needs a server-side admin role; see BIG-93.',
+    );
+  }
+
+  /** Refused for the same reason as `adminSnapshot`. */
+  async adminRecord(_kind: AdminRecordKind, _id: string): Promise<AdminRecord | null> {
     throw new Error(
       'The back office is not available against the live backend yet. It needs a server-side admin role; see BIG-93.',
     );
