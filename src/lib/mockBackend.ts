@@ -17,7 +17,14 @@ import { MAX_OFFERS_PER_BATCH, type Backend } from './backend';
 import { getPayroll } from './getPayroll';
 import { PAYROLL_READY, type PayrollStatus } from './payroll';
 import { presentOfferNotificationLocally } from './push';
-import { SEED_BOOKINGS, SEED_BUSINESSES, SEED_PAST_SHIFTS, SEED_SHIFTS, SEED_WORKERS } from './seed';
+import {
+  SEED_BOOKINGS,
+  SEED_BUSINESSES,
+  SEED_PAST_SHIFTS,
+  SEED_PENDING_SHIFT,
+  SEED_SHIFTS,
+  SEED_WORKERS,
+} from './seed';
 import type {
   AcceptOfferResult,
   Account,
@@ -244,7 +251,7 @@ function seedDB(): DB {
       shiftId: b.shiftId,
       workerId: b.workerId,
       businessId: b.businessId,
-      status: 'completed' as const,
+      status: b.status,
       createdAt: created.toISOString(),
     };
   });
@@ -252,7 +259,7 @@ function seedDB(): DB {
   return {
     version: 1,
     accounts,
-    shifts: [...SEED_SHIFTS, ...SEED_PAST_SHIFTS].map((s) => ({ ...s })),
+    shifts: [...SEED_SHIFTS, ...SEED_PAST_SHIFTS, SEED_PENDING_SHIFT].map((s) => ({ ...s })),
     swipes,
     matches: [],
     messages: [],
@@ -822,6 +829,35 @@ export class MockBackend implements Backend {
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+  async listTimesheets(): Promise<Booking[]> {
+    await this.load();
+    const meId = this.me().userId;
+    return this.data.bookings
+      .filter((b) => b.businessId === meId && b.status === 'confirmed')
+      .map((b) => {
+        const shift = this.data.shifts.find((s) => s.id === b.shiftId);
+        return {
+          ...b,
+          shift: shift ? this.hydrateShift(shift) : undefined,
+          worker: this.data.accounts[b.workerId]?.worker,
+        };
+      })
+      // Only work that is actually finished can be approved.
+      .filter((b) => b.shift && hasShiftEnded(b.shift))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async approveTimesheet(bookingId: string): Promise<void> {
+    await this.load();
+    const meId = this.me().userId;
+    const booking = this.data.bookings.find((b) => b.id === bookingId);
+    if (!booking) throw new Error('Timesheet not found.');
+    if (booking.businessId !== meId) throw new Error('That is not your shift.');
+    if (booking.status !== 'confirmed') throw new Error('This timesheet is already settled.');
+    booking.status = 'completed';
+    await this.persist();
+  }
+
 
 
   async registerPushToken(token: string): Promise<void> {

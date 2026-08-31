@@ -721,6 +721,35 @@ export class SupabaseBackend implements Backend {
       shift: row.shifts ? toShift(row.shifts) : undefined,
     }));
   }
+  async listTimesheets(): Promise<Booking[]> {
+    const id = await this.uid();
+    const { data, error } = await this.sb
+      .from('bookings')
+      .select('*, shifts(*, businesses(*)), worker_profiles(*)')
+      .eq('business_id', id)
+      .eq('status', 'confirmed')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? [])
+      .map((row) => ({
+        ...toBooking(row),
+        shift: row.shifts ? toShift(row.shifts) : undefined,
+        worker: row.worker_profiles ? toWorker(row.worker_profiles) : undefined,
+      }))
+      .filter((b) => b.shift && hasShiftEnded(b.shift));
+  }
+
+  async approveTimesheet(bookingId: string): Promise<void> {
+    const id = await this.uid();
+    const { error } = await this.sb
+      .from('bookings')
+      .update({ status: 'completed' })
+      .eq('id', bookingId)
+      .eq('business_id', id)
+      .eq('status', 'confirmed');
+    if (error) throw error;
+  }
+
 
 
   async registerPushToken(token: string): Promise<void> {

@@ -579,6 +579,30 @@ export const SEED_PAST_SHIFTS: Shift[] = [
 ];
 
 /**
+ * An ended shift whose timesheet the employer has not approved yet. This is
+ * what the Timesheets tab opens on, and approving it is what moves money in
+ * the demo.
+ */
+export const SEED_PENDING_SHIFT: Shift = {
+  id: 'shift_pending_approval',
+  businessId: 'biz_coffee',
+  title: 'Barista — Yesterday',
+  role: 'Barista',
+  payRateCents: 2200,
+  payType: 'hour',
+  date: ago(1),
+  startTime: '07:00',
+  endTime: '15:00',
+  location: 'S Congress Ave, Austin',
+  description: 'Weekend bar cover.',
+  requirements: ['Espresso experience'],
+  status: 'closed',
+  fillMode: 'race',
+  timezone: TZ,
+  createdAt: now,
+};
+
+/**
  * Completed bookings against `SEED_PAST_SHIFTS`, all for Jordan Avery — the
  * worker the demo signs in as. `paidAt` is what makes the same-day promise
  * legible: today's shift is already paid.
@@ -589,9 +613,19 @@ export const SEED_BOOKINGS: {
   workerId: string;
   businessId: string;
   daysAgo: number;
+  /** `confirmed` means worked but not yet approved by the employer. */
+  status: 'completed' | 'confirmed';
 }[] = [
-  { id: 'bk_today', shiftId: 'shift_past_today', workerId: 'wk_jordan', businessId: 'biz_cocina', daysAgo: 0 },
-  { id: 'bk_2', shiftId: 'shift_past_2', workerId: 'wk_jordan', businessId: 'biz_coffee', daysAgo: 2 },
-  { id: 'bk_3', shiftId: 'shift_past_3', workerId: 'wk_jordan', businessId: 'biz_events', daysAgo: 4 },
-  { id: 'bk_4', shiftId: 'shift_past_4', workerId: 'wk_jordan', businessId: 'biz_warehouse', daysAgo: 6 },
+  {
+    id: 'bk_pending',
+    shiftId: 'shift_pending_approval',
+    workerId: 'wk_mia',
+    businessId: 'biz_coffee',
+    daysAgo: 1,
+    status: 'confirmed',
+  },
+  { id: 'bk_today', status: 'completed', shiftId: 'shift_past_today', workerId: 'wk_jordan', businessId: 'biz_cocina', daysAgo: 0 },
+  { id: 'bk_2', status: 'completed', shiftId: 'shift_past_2', workerId: 'wk_jordan', businessId: 'biz_coffee', daysAgo: 2 },
+  { id: 'bk_3', status: 'completed', shiftId: 'shift_past_3', workerId: 'wk_jordan', businessId: 'biz_events', daysAgo: 4 },
+  { id: 'bk_4', status: 'completed', shiftId: 'shift_past_4', workerId: 'wk_jordan', businessId: 'biz_warehouse', daysAgo: 6 },
 ];

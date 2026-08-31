@@ -43,6 +43,17 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="timesheets"
+        options={{
+          title: 'Timesheets',
+          // Employer-only, mirroring Earnings on the worker side.
+          href: isBusiness ? '/timesheets' : null,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="document-text" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="earnings"
         options={{
           title: 'Earnings',

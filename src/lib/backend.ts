@@ -118,6 +118,15 @@ export interface Backend {
    * what is done and paid.
    */
   listCompletedBookings(): Promise<Booking[]>;
+
+  /**
+   * Timesheets waiting on this employer: bookings on their own shifts that have
+   * ended and are still `confirmed`. Approving one is what releases the money,
+   * so this is the employer's half of "paid today".
+   */
+  listTimesheets(): Promise<Booking[]>;
+  /** Approve a worked shift, moving the booking to `completed`. */
+  approveTimesheet(bookingId: string): Promise<void>;
   /** Store an Expo push token for the signed-in user. */
   registerPushToken(token: string): Promise<void>;
 

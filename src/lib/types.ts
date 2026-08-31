@@ -234,6 +234,8 @@ export interface Booking {
   createdAt: string;
   /** Hydrated for the worker's booked list. */
   shift?: Shift;
+  /** Hydrated for the employer's timesheet list — who actually worked it. */
+  worker?: WorkerProfile;
 }
 
 // ---- shift lifecycle, money, and rate configuration ----
