@@ -1,4 +1,4 @@
-import { shiftHours, summarise } from '../earnings';
+import { report, shiftHours, summarise } from '../earnings';
 import type { Booking, Shift } from '../types';
 
 const TZ = 'America/Chicago';
@@ -87,5 +87,74 @@ describe('summarise', () => {
     const res = summarise([], now);
     expect(res.totalCents).toBe(0);
     expect(res.hoursThisWeek).toBe(0);
+  });
+});
+
+describe('report', () => {
+  const now = new Date('2026-08-15T12:00:00.000Z');
+
+  const at = (date: string, id: string, rate = 2400, company = 'El Corazón Cocina') =>
+    booking(
+      shift({
+        id: `s-${id}`,
+        date,
+        startTime: '08:00',
+        endTime: '14:00',
+        payRateCents: rate,
+        business: { id: 'b1', companyName: company, category: 'x', city: 'Austin, TX', about: '', contactName: '' },
+      }),
+      id,
+    );
+
+  it('buckets by the month the shift was worked', () => {
+    const r = report([at('2026-08-02', 'a'), at('2026-08-20', 'b'), at('2026-07-11', 'c')], now);
+    expect(r.months.map((m) => m.key)).toEqual(['2026-07', '2026-08']);
+    expect(r.months[1].shifts).toBe(2);
+    expect(r.months[1].grossCents).toBe(28800);
+  });
+
+  it('compares this month against last', () => {
+    const r = report([at('2026-08-02', 'a'), at('2026-07-11', 'b'), at('2026-07-20', 'c')], now);
+    expect(r.monthOverMonth.currentCents).toBe(14400);
+    expect(r.monthOverMonth.previousCents).toBe(28800);
+    expect(r.monthOverMonth.changeRatio).toBeCloseTo(-0.5);
+  });
+
+  it('compares this year against last', () => {
+    const r = report([at('2026-03-02', 'a'), at('2025-06-11', 'b')], now);
+    expect(r.yearOverYear.currentCents).toBe(14400);
+    expect(r.yearOverYear.previousCents).toBe(14400);
+    expect(r.yearOverYear.changeRatio).toBe(0);
+  });
+
+  it('reports no ratio rather than infinity when there is nothing to compare', () => {
+    // First month ever: dividing by a zero baseline is not a percentage.
+    const r = report([at('2026-08-02', 'a')], now);
+    expect(r.monthOverMonth.previousCents).toBe(0);
+    expect(r.monthOverMonth.changeRatio).toBeNull();
+  });
+
+  it('totals lifetime earnings, shifts and hours', () => {
+    const r = report([at('2026-08-02', 'a'), at('2025-01-05', 'b')], now);
+    expect(r.lifetimeCents).toBe(28800);
+    expect(r.lifetimeShifts).toBe(2);
+    expect(r.lifetimeHours).toBe(12);
+  });
+
+  it('ranks employers by what they paid', () => {
+    const r = report(
+      [at('2026-08-02', 'a', 2400, 'Cocina'), at('2026-08-03', 'b', 1800, 'Market'), at('2026-08-04', 'c', 1800, 'Market')],
+      now,
+    );
+    expect(r.byEmployer[0]).toEqual({ company: 'Market', grossCents: 21600, shifts: 2 });
+    expect(r.byEmployer[1].company).toBe('Cocina');
+  });
+
+  it('is all zeroes, not NaN, with no history', () => {
+    const r = report([], now);
+    expect(r.lifetimeCents).toBe(0);
+    expect(r.months).toEqual([]);
+    expect(r.bestMonthCents).toBe(0);
+    expect(r.yearOverYear.changeRatio).toBeNull();
   });
 });

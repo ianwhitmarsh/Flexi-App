@@ -100,3 +100,116 @@ export function summarise(bookings: Booking[], now: Date = new Date()): Earnings
     hoursThisWeek: Math.round(hoursThisWeek * 100) / 100,
   };
 }
+
+// ---- reporting ----
+
+export interface MonthBucket {
+  /** yyyy-mm, so buckets sort lexicographically. */
+  key: string;
+  /** Short label for an axis, e.g. "Mar". */
+  label: string;
+  year: number;
+  grossCents: number;
+  shifts: number;
+  hours: number;
+}
+
+export interface PeriodChange {
+  currentCents: number;
+  previousCents: number;
+  /**
+   * Change as a fraction, so 0.25 is up a quarter. Null when there is nothing
+   * to compare against — a percentage against zero is not a number anyone can
+   * act on, and rendering "+∞%" is worse than rendering nothing.
+   */
+  changeRatio: number | null;
+}
+
+export interface EarningsReport {
+  lifetimeCents: number;
+  lifetimeShifts: number;
+  lifetimeHours: number;
+  /** Oldest first, one entry per calendar month with any work. */
+  months: MonthBucket[];
+  monthOverMonth: PeriodChange;
+  yearOverYear: PeriodChange;
+  /** Highest-grossing month, for scaling a chart. */
+  bestMonthCents: number;
+  byEmployer: { company: string; grossCents: number; shifts: number }[];
+}
+
+const MONTH_LABELS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function monthKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function change(currentCents: number, previousCents: number): PeriodChange {
+  return {
+    currentCents,
+    previousCents,
+    changeRatio: previousCents > 0 ? (currentCents - previousCents) / previousCents : null,
+  };
+}
+
+/**
+ * Roll completed work up into the numbers the Earnings report shows.
+ *
+ * Buckets on the shift's own date, not when the booking row was written: a
+ * worker asking what they earned in March means the month they worked, not the
+ * month the record happened to be created.
+ */
+export function report(bookings: Booking[], now: Date = new Date()): EarningsReport {
+  const rows = summarise(bookings, now).rows;
+
+  const buckets = new Map<string, MonthBucket>();
+  const employers = new Map<string, { company: string; grossCents: number; shifts: number }>();
+  let lifetimeCents = 0;
+  let lifetimeHours = 0;
+
+  for (const r of rows) {
+    const d = new Date(`${r.date}T12:00:00`);
+    const key = monthKey(d);
+    const bucket = buckets.get(key) ?? {
+      key,
+      label: MONTH_LABELS[d.getMonth()],
+      year: d.getFullYear(),
+      grossCents: 0,
+      shifts: 0,
+      hours: 0,
+    };
+    bucket.grossCents += r.grossCents;
+    bucket.shifts += 1;
+    bucket.hours = Math.round((bucket.hours + r.hours) * 100) / 100;
+    buckets.set(key, bucket);
+
+    const e = employers.get(r.company) ?? { company: r.company, grossCents: 0, shifts: 0 };
+    e.grossCents += r.grossCents;
+    e.shifts += 1;
+    employers.set(r.company, e);
+
+    lifetimeCents += r.grossCents;
+    lifetimeHours += r.hours;
+  }
+
+  const months = [...buckets.values()].sort((a, b) => a.key.localeCompare(b.key));
+
+  const thisMonth = monthKey(now);
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const lastMonth = monthKey(prev);
+  const cents = (k: string) => buckets.get(k)?.grossCents ?? 0;
+
+  const yearTotal = (y: number) =>
+    months.filter((m) => m.year === y).reduce((sum, m) => sum + m.grossCents, 0);
+
+  return {
+    lifetimeCents,
+    lifetimeShifts: rows.length,
+    lifetimeHours: Math.round(lifetimeHours * 100) / 100,
+    months,
+    monthOverMonth: change(cents(thisMonth), cents(lastMonth)),
+    yearOverYear: change(yearTotal(now.getFullYear()), yearTotal(now.getFullYear() - 1)),
+    bestMonthCents: months.reduce((max, m) => Math.max(max, m.grossCents), 0),
+    byEmployer: [...employers.values()].sort((a, b) => b.grossCents - a.grossCents),
+  };
+}

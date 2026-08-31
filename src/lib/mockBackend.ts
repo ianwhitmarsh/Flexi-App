@@ -21,6 +21,8 @@ import {
   SEED_BOOKINGS,
   SEED_BUSINESSES,
   SEED_PAST_SHIFTS,
+  SEED_HISTORY_BOOKINGS,
+  SEED_HISTORY_SHIFTS,
   SEED_PENDING_SHIFT,
   SEED_UPCOMING_SHIFT,
   SEED_SHIFTS,
@@ -257,12 +259,27 @@ function seedDB(): DB {
     };
   });
 
+  for (const h of SEED_HISTORY_BOOKINGS) {
+    bookings.push({
+      id: h.id,
+      shiftId: h.shiftId,
+      workerId: h.workerId,
+      businessId: h.businessId,
+      status: 'completed',
+      createdAt: h.createdAt,
+    });
+  }
+
   return {
     version: 1,
     accounts,
-    shifts: [...SEED_SHIFTS, ...SEED_PAST_SHIFTS, SEED_PENDING_SHIFT, SEED_UPCOMING_SHIFT].map(
-      (s) => ({ ...s }),
-    ),
+    shifts: [
+      ...SEED_SHIFTS,
+      ...SEED_PAST_SHIFTS,
+      ...SEED_HISTORY_SHIFTS,
+      SEED_PENDING_SHIFT,
+      SEED_UPCOMING_SHIFT,
+    ].map((s) => ({ ...s })),
     swipes,
     matches: [],
     messages: [],

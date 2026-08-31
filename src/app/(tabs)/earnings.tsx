@@ -14,12 +14,57 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 
 import { Card, EmptyState, Screen } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
-import { summarise } from '@/lib/earnings';
+import { report, summarise } from '@/lib/earnings';
 import { useSession } from '@/lib/session';
 import type { Booking } from '@/lib/types';
 import { formatDate, formatRate } from '@/lib/util';
 
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+/**
+ * Bar heights are pixels, not percentages. A percentage height inside a flex
+ * parent does not resolve on react-native-web, which rendered every bar as a
+ * 3px sliver regardless of value.
+ */
+const CHART_HEIGHT = 104;
+
+/**
+ * One period against the one before it. A missing ratio renders as "no
+ * comparison yet" rather than a percentage against zero.
+ */
+function Delta({
+  label,
+  change,
+  caption,
+}: {
+  label: string;
+  change: { currentCents: number; changeRatio: number | null };
+  caption: string;
+}) {
+  const up = (change.changeRatio ?? 0) >= 0;
+  return (
+    <Card style={styles.stat}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{money(change.currentCents)}</Text>
+      {change.changeRatio === null ? (
+        <Text style={styles.deltaFlat}>No comparison yet</Text>
+      ) : (
+        <View style={styles.deltaRow}>
+          <Ionicons
+            name={up ? 'trending-up' : 'trending-down'}
+            size={13}
+            color={up ? palette.likeDeep : palette.pass}
+          />
+          <Text style={[styles.deltaText, { color: up ? palette.likeDeep : palette.pass }]}>
+            {up ? '+' : ''}
+            {Math.round(change.changeRatio * 100)}%
+          </Text>
+          <Text style={styles.deltaCaption}>{caption}</Text>
+        </View>
+      )}
+    </Card>
+  );
+}
 
 export default function Earnings() {
   const { backend } = useSession();
@@ -42,6 +87,9 @@ export default function Earnings() {
   );
 
   const summary = useMemo(() => summarise(bookings), [bookings]);
+  const stats = useMemo(() => report(bookings), [bookings]);
+  // Twelve months is what fits across a phone without the bars becoming slivers.
+  const chartMonths = useMemo(() => stats.months.slice(-12), [stats.months]);
 
   return (
     <Screen edges={['top']}>
@@ -88,9 +136,67 @@ export default function Earnings() {
             </Card>
           </View>
 
+          <Text style={styles.sectionHeading}>Lifetime</Text>
+          <Card style={styles.lifetime}>
+            <Text style={styles.lifetimeAmount}>{money(stats.lifetimeCents)}</Text>
+            <Text style={styles.lifetimeMeta}>
+              {stats.lifetimeShifts} shifts · {Math.round(stats.lifetimeHours)} hours
+            </Text>
+          </Card>
+
+          <View style={styles.statRow}>
+            <Delta label="This month" change={stats.monthOverMonth} caption="vs last month" />
+            <Delta label="This year" change={stats.yearOverYear} caption="vs last year" />
+          </View>
+
+          {chartMonths.length > 1 && (
+            <>
+              <Text style={styles.sectionHeading}>By month</Text>
+              <Card style={styles.chartCard}>
+                <View style={styles.chart}>
+                  {chartMonths.map((m) => {
+                    const height = stats.bestMonthCents
+                      ? Math.max(4, Math.round((m.grossCents / stats.bestMonthCents) * CHART_HEIGHT))
+                      : 4;
+                    return (
+                      <View key={m.key} style={styles.barCol}>
+                        <View style={styles.barTrack}>
+                          <View style={[styles.bar, { height }]} />
+                        </View>
+                        <Text style={styles.barLabel}>{m.label}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+                <Text style={styles.chartNote}>
+                  Best month {money(stats.bestMonthCents)} · each bar is one month of gross pay
+                </Text>
+              </Card>
+            </>
+          )}
+
+          {stats.byEmployer.length > 0 && (
+            <>
+              <Text style={styles.sectionHeading}>Where it came from</Text>
+              {stats.byEmployer.slice(0, 5).map((e) => (
+                <Card key={e.company} style={styles.employerRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.employerName} numberOfLines={1}>
+                      {e.company}
+                    </Text>
+                    <Text style={styles.employerMeta}>
+                      {e.shifts} shift{e.shifts === 1 ? '' : 's'}
+                    </Text>
+                  </View>
+                  <Text style={styles.employerAmount}>{money(e.grossCents)}</Text>
+                </Card>
+              ))}
+            </>
+          )}
+
           <Text style={styles.sectionHeading}>Recent shifts</Text>
 
-          {summary.rows.map((r) => (
+          {summary.rows.slice(0, 6).map((r) => (
             <Card key={r.bookingId} style={styles.row}>
               <View style={styles.rowTop}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
@@ -165,6 +271,28 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginLeft: 2,
   },
+
+  lifetime: { alignItems: 'center', gap: 2, paddingVertical: 18 },
+  lifetimeAmount: { fontSize: 32, fontWeight: '900', color: palette.text, letterSpacing: -1 },
+  lifetimeMeta: { fontSize: 13, color: palette.textMuted, fontWeight: '600' },
+
+  deltaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2, flexWrap: 'wrap' },
+  deltaText: { fontSize: 12.5, fontWeight: '800' },
+  deltaCaption: { fontSize: 11.5, color: palette.textFaint },
+  deltaFlat: { fontSize: 11.5, color: palette.textFaint, marginTop: 2 },
+
+  chartCard: { gap: 10 },
+  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: CHART_HEIGHT + 20 },
+  barCol: { flex: 1, alignItems: 'center', gap: 6 },
+  barTrack: { height: CHART_HEIGHT, width: '100%', justifyContent: 'flex-end' },
+  bar: { width: '100%', borderRadius: 4, backgroundColor: palette.primary, minHeight: 3 },
+  barLabel: { fontSize: 10, color: palette.textFaint, fontWeight: '700' },
+  chartNote: { fontSize: 11.5, color: palette.textFaint },
+
+  employerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  employerName: { fontSize: 15, fontWeight: '800', color: palette.text },
+  employerMeta: { fontSize: 12.5, color: palette.textMuted, marginTop: 1 },
+  employerAmount: { fontSize: 16, fontWeight: '900', color: palette.text },
 
   row: { gap: 3 },
   rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },

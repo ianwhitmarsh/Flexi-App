@@ -661,3 +661,87 @@ export const SEED_BOOKINGS: {
   { id: 'bk_3', status: 'completed', shiftId: 'shift_past_3', workerId: 'wk_jordan', businessId: 'biz_events', daysAgo: 4 },
   { id: 'bk_4', status: 'completed', shiftId: 'shift_past_4', workerId: 'wk_jordan', businessId: 'biz_warehouse', daysAgo: 6 },
 ];
+
+
+/**
+ * Eighteen months of finished work for the demo worker, so the Earnings report
+ * has something to compare. Month-over-month needs two months; year-over-year
+ * needs to cross a January.
+ *
+ * Generated rather than written out: sixty-odd entries by hand would be noise,
+ * and the pattern below is deterministic, so the demo looks the same every
+ * time it is reset. No randomness — a client should see the same numbers twice.
+ */
+const HISTORY_TEMPLATES: {
+  businessId: string;
+  title: string;
+  role: string;
+  rateCents: number;
+  start: string;
+  end: string;
+  location: string;
+}[] = [
+  { businessId: 'biz_coffee', title: 'Barista — Morning', role: 'Barista', rateCents: 2200, start: '07:00', end: '15:00', location: 'S Congress Ave, Austin' },
+  { businessId: 'biz_cocina', title: 'Line Cook — Dinner', role: 'Line Cook', rateCents: 2400, start: '16:00', end: '23:00', location: 'E 6th St, Austin' },
+  { businessId: 'biz_events', title: 'Banquet Server', role: 'Server', rateCents: 2250, start: '15:00', end: '23:00', location: 'Convention Center, Austin' },
+  { businessId: 'biz_hotel', title: 'Front Desk — Evening', role: 'Host', rateCents: 2150, start: '15:00', end: '23:00', location: 'W 5th St, Austin' },
+  { businessId: 'biz_market', title: 'Evening Cashier', role: 'Cashier', rateCents: 1850, start: '15:00', end: '22:00', location: 'Barton Springs Rd, Austin' },
+  { businessId: 'biz_warehouse', title: 'Warehouse Associate', role: 'Warehouse Associate', rateCents: 2000, start: '08:00', end: '16:30', location: 'N IH-35, Round Rock' },
+];
+
+/** Shifts per month, cycled so volume varies month to month like real work. */
+const SHIFTS_PER_MONTH = [5, 7, 4, 8, 6, 9, 5, 7, 6, 4, 8, 7];
+
+function buildHistory(): { shifts: Shift[]; bookings: { id: string; shiftId: string; workerId: string; businessId: string; createdAt: string }[] } {
+  const shifts: Shift[] = [];
+  const bookings: { id: string; shiftId: string; workerId: string; businessId: string; createdAt: string }[] = [];
+  const today = new Date();
+  let n = 0;
+
+  // monthsBack 1..18 — this month is left to SEED_PAST_SHIFTS so the
+  // paid-today figure stays the hand-written one.
+  for (let monthsBack = 1; monthsBack <= 18; monthsBack++) {
+    const count = SHIFTS_PER_MONTH[(monthsBack - 1) % SHIFTS_PER_MONTH.length];
+    for (let i = 0; i < count; i++) {
+      const t = HISTORY_TEMPLATES[n % HISTORY_TEMPLATES.length];
+      const d = new Date(today.getFullYear(), today.getMonth() - monthsBack, 2 + i * 3);
+      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const id = `shift_hist_${monthsBack}_${i}`;
+      shifts.push({
+        id,
+        businessId: t.businessId,
+        title: t.title,
+        role: t.role,
+        payRateCents: t.rateCents,
+        payType: 'hour',
+        date,
+        startTime: t.start,
+        endTime: t.end,
+        location: t.location,
+        description: '',
+        requirements: [],
+        status: 'closed',
+        fillMode: 'race',
+        timezone: TZ,
+        createdAt: d.toISOString(),
+      });
+      bookings.push({
+        id: `bk_hist_${monthsBack}_${i}`,
+        shiftId: id,
+        workerId: 'wk_jordan',
+        businessId: t.businessId,
+        createdAt: d.toISOString(),
+      });
+      n++;
+    }
+  }
+  return { shifts, bookings };
+}
+
+const HISTORY = buildHistory();
+
+/** Past shifts backing the demo worker's earnings history. */
+export const SEED_HISTORY_SHIFTS: Shift[] = HISTORY.shifts;
+
+/** Completed bookings for that history. All belong to `wk_jordan`. */
+export const SEED_HISTORY_BOOKINGS = HISTORY.bookings;
