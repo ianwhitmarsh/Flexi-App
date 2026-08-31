@@ -118,7 +118,7 @@ export default function WorkerDetail() {
           <View style={styles.heroTop}>
             <IconButton icon="chevron-back" onPress={() => router.back()} />
           </View>
-          <Avatar name={worker.fullName} size={92} />
+          <Avatar name={worker.fullName} size={92} url={worker.avatarUrl} />
           <Text style={styles.name}>{worker.fullName}</Text>
           {worker.headline ? <Text style={styles.headline}>{worker.headline}</Text> : null}
         </LinearGradient>

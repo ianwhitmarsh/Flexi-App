@@ -155,7 +155,7 @@ export default function Profile() {
     <Screen edges={['top']}>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         <LinearGradient colors={palette.gradient} locations={palette.gradientLocations} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.35 }} style={styles.banner}>
-          <Avatar name={displayName} size={84} />
+          <Avatar name={displayName} size={84} url={worker?.avatarUrl ?? business?.logoUrl} />
           <Text style={styles.name}>{displayName}</Text>
           <Text style={styles.role}>
             {isWorker ? worker?.headline || 'Worker' : `${business?.category ?? 'Business'} · ${business?.city ?? ''}`}

@@ -70,7 +70,10 @@ interface DB {
   pushTokens: Record<string, string[]>;
 }
 
-export const DB_KEY = 'flexi.db.v1';
+// v2: reseeded for the Austin demo data set (launch-state cities, worker
+// photographs, deeper interest lists). Bumping the key reseeds rather than
+// migrating — demo content is meant to be replaced wholesale.
+export const DB_KEY = 'flexi.db.v2';
 export const SESSION_KEY = 'flexi.session.v1';
 
 /** Pre-rename keys. Read once on load, then removed. See `adoptLegacyKeys`. */
@@ -481,7 +484,9 @@ export class MockBackend implements Backend {
     const relevant = seededWorkers.filter((a) =>
       a.worker!.headline.toLowerCase().includes(roleLc.split(' ')[0]),
     );
-    const pick = (relevant.length ? relevant : seededWorkers).slice(0, 2);
+    // Five, not two: a freshly posted shift should land in a demo with an
+    // Interested queue worth batch-offering from.
+    const pick = (relevant.length ? relevant : seededWorkers).slice(0, 5);
     for (const a of pick) {
       this.data.swipes.push({
         id: uid('swipe'),

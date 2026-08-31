@@ -34,6 +34,9 @@ export default function Matches() {
   const counterpartName = (m: Match) =>
     isWorker ? m.business?.companyName ?? m.shift?.business?.companyName ?? 'Business' : m.worker?.fullName ?? 'Worker';
 
+  const counterpartAvatar = (m: Match) =>
+    isWorker ? m.business?.logoUrl ?? m.shift?.business?.logoUrl : m.worker?.avatarUrl;
+
   return (
     <Screen edges={['top']}>
       <View style={styles.header}>
@@ -65,7 +68,7 @@ export default function Matches() {
               style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
               onPress={() => router.push(`/match/${m.id}`)}
             >
-              <Avatar name={counterpartName(m)} size={56} />
+              <Avatar name={counterpartName(m)} size={56} url={counterpartAvatar(m)} />
               <View style={styles.rowBody}>
                 <View style={styles.rowTop}>
                   <Text style={styles.name} numberOfLines={1}>

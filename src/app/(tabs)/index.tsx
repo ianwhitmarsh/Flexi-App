@@ -217,7 +217,7 @@ export default function Discover() {
                         accessibilityRole="button"
                         accessibilityLabel={`View ${card.worker.fullName}'s profile`}
                       >
-                        <Avatar name={card.worker.fullName} size={46} />
+                        <Avatar name={card.worker.fullName} size={46} url={card.worker.avatarUrl} />
                         <View style={styles.rowBody}>
                           <Text style={styles.name} numberOfLines={1}>
                             {card.worker.fullName}

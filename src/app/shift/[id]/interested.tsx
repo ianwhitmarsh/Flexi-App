@@ -145,7 +145,7 @@ export default function InterestedQueue() {
                     accessibilityState={{ checked: on, disabled }}
                     accessibilityLabel={`${on ? 'Deselect' : 'Select'} ${worker.fullName}`}
                   >
-                    <Avatar name={worker.fullName} size={44} />
+                    <Avatar name={worker.fullName} size={44} url={worker.avatarUrl} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.name} numberOfLines={1}>
                         {worker.fullName}
