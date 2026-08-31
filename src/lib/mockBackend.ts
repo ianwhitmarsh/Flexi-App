@@ -17,7 +17,7 @@ import { MAX_OFFERS_PER_BATCH, type Backend } from './backend';
 import { getPayroll } from './getPayroll';
 import { PAYROLL_READY, type PayrollStatus } from './payroll';
 import { presentOfferNotificationLocally } from './push';
-import { SEED_BUSINESSES, SEED_SHIFTS, SEED_WORKERS } from './seed';
+import { SEED_BOOKINGS, SEED_BUSINESSES, SEED_PAST_SHIFTS, SEED_SHIFTS, SEED_WORKERS } from './seed';
 import type {
   AcceptOfferResult,
   Account,
@@ -233,16 +233,32 @@ function seedDB(): DB {
     }
   }
 
+  // Work already done, so the Earnings tab opens with a history rather than an
+  // empty state. `daysAgo` becomes the booking's createdAt, which is what the
+  // earnings view buckets on.
+  const bookings: Booking[] = SEED_BOOKINGS.map((b) => {
+    const created = new Date();
+    created.setDate(created.getDate() - b.daysAgo);
+    return {
+      id: b.id,
+      shiftId: b.shiftId,
+      workerId: b.workerId,
+      businessId: b.businessId,
+      status: 'completed' as const,
+      createdAt: created.toISOString(),
+    };
+  });
+
   return {
     version: 1,
     accounts,
-    shifts: SEED_SHIFTS.map((s) => ({ ...s })),
+    shifts: [...SEED_SHIFTS, ...SEED_PAST_SHIFTS].map((s) => ({ ...s })),
     swipes,
     matches: [],
     messages: [],
     offerBatches: [],
     offers: [],
-    bookings: [],
+    bookings,
     pushTokens: {},
   };
 }
@@ -795,6 +811,18 @@ export class MockBackend implements Backend {
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+  async listCompletedBookings(): Promise<Booking[]> {
+    await this.load();
+    const meId = this.me().userId;
+    return this.data.bookings
+      .filter((b) => b.workerId === meId && b.status === 'completed')
+      .map((b) => {
+        const shift = this.data.shifts.find((s) => s.id === b.shiftId);
+        return { ...b, shift: shift ? this.hydrateShift(shift) : undefined };
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
 
   async registerPushToken(token: string): Promise<void> {
     await this.load();

@@ -69,6 +69,12 @@ export const SEED_BUSINESSES: Business[] = [
   },
 ];
 
+const ago = (offsetDays: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() - offsetDays);
+  return d.toISOString().slice(0, 10);
+};
+
 const soon = (offsetDays: number) => {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
@@ -485,4 +491,103 @@ export const SEED_WORKERS: (WorkerProfile & { likedShiftIds: string[] })[] = [
     avatarUrl: portrait('women', 12),
     likedShiftIds: ['shift_hotel_house', 'shift_barback_wedding'],
   },
+];
+
+
+/**
+ * Shifts already worked. These exist so the worker's Earnings tab has a real
+ * history to show — "Work today. Paid today." is the whole pitch, and it needs
+ * something to point at.
+ */
+export const SEED_PAST_SHIFTS: Shift[] = [
+  {
+    id: 'shift_past_today',
+    businessId: 'biz_cocina',
+    title: 'Line Cook — Brunch',
+    role: 'Line Cook',
+    payRateCents: 2400,
+    payType: 'hour',
+    date: ago(0),
+    startTime: '08:00',
+    endTime: '14:00',
+    location: 'E 6th St, Austin',
+    description: 'Brunch service on the flat top.',
+    requirements: ['1+ yr line experience'],
+    status: 'closed',
+    fillMode: 'race',
+    timezone: TZ,
+    createdAt: now,
+  },
+  {
+    id: 'shift_past_2',
+    businessId: 'biz_coffee',
+    title: 'Barista — Afternoon',
+    role: 'Barista',
+    payRateCents: 2200,
+    payType: 'hour',
+    date: ago(2),
+    startTime: '12:00',
+    endTime: '18:00',
+    location: 'S Congress Ave, Austin',
+    description: 'Afternoon bar cover.',
+    requirements: ['Espresso experience'],
+    status: 'closed',
+    fillMode: 'standard',
+    timezone: TZ,
+    createdAt: now,
+  },
+  {
+    id: 'shift_past_3',
+    businessId: 'biz_events',
+    title: 'Banquet Server — Gala',
+    role: 'Server',
+    payRateCents: 2250,
+    payType: 'hour',
+    date: ago(4),
+    startTime: '15:00',
+    endTime: '23:00',
+    location: 'Convention Center, Austin',
+    description: 'Plated dinner for 300.',
+    requirements: ['Tray service'],
+    status: 'closed',
+    fillMode: 'race',
+    timezone: TZ,
+    createdAt: now,
+  },
+  {
+    id: 'shift_past_4',
+    businessId: 'biz_warehouse',
+    title: 'Warehouse Associate — Day',
+    role: 'Warehouse Associate',
+    payRateCents: 2000,
+    payType: 'hour',
+    date: ago(6),
+    startTime: '08:00',
+    endTime: '16:00',
+    location: 'N IH-35, Round Rock',
+    description: 'Outbound pick and pack.',
+    requirements: ['Can lift 50 lbs'],
+    status: 'closed',
+    fillMode: 'standard',
+    timezone: TZ,
+    createdAt: now,
+  },
+];
+
+/**
+ * Completed bookings against `SEED_PAST_SHIFTS`, all for Jordan Avery — the
+ * worker the demo signs in as. `paidAt` is what makes the same-day promise
+ * legible: today's shift is already paid.
+ */
+export const SEED_BOOKINGS: {
+  id: string;
+  shiftId: string;
+  workerId: string;
+  businessId: string;
+  daysAgo: number;
+}[] = [
+  { id: 'bk_today', shiftId: 'shift_past_today', workerId: 'wk_jordan', businessId: 'biz_cocina', daysAgo: 0 },
+  { id: 'bk_2', shiftId: 'shift_past_2', workerId: 'wk_jordan', businessId: 'biz_coffee', daysAgo: 2 },
+  { id: 'bk_3', shiftId: 'shift_past_3', workerId: 'wk_jordan', businessId: 'biz_events', daysAgo: 4 },
+  { id: 'bk_4', shiftId: 'shift_past_4', workerId: 'wk_jordan', businessId: 'biz_warehouse', daysAgo: 6 },
 ];

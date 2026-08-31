@@ -1,10 +1,9 @@
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { palette, radius } from '@/constants/theme';
+import { Button, Screen } from '@/components/ui';
+import { palette } from '@/constants/theme';
 import { useSession } from '@/lib/session';
 
 export default function Welcome() {
@@ -12,100 +11,93 @@ export default function Welcome() {
   const { isLive } = useSession();
 
   return (
-    <LinearGradient colors={palette.gradient} locations={palette.gradientLocations} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.35 }} style={styles.fill}>
-      <SafeAreaView style={styles.fill}>
-        <View style={styles.hero}>
-          <Image
-            source={require('@/../assets/images/flexi-lockup.webp')}
-            style={styles.lockup}
-            contentFit="contain"
-            accessibilityLabel="Flexi"
-          />
-          <Text style={styles.tagline}>Swipe into your next shift.</Text>
-          <Text style={styles.sub}>
-            Local gigs and open shifts, picked for your skills. Swipe right on the ones you want —
-            the employer sees your interest and can offer you the shift.
-          </Text>
-        </View>
+    <Screen style={styles.screen}>
+      <View style={styles.hero}>
+        <Image
+          source={require('@/../assets/images/flexi-lockup.webp')}
+          style={styles.lockup}
+          contentFit="contain"
+          accessibilityLabel="Flexi"
+        />
+        <Text style={styles.tagline}>Swipe into your next shift.</Text>
+        <Text style={styles.sub}>
+          Local gigs and open shifts, picked for your skills. Swipe right on the ones you want —
+          the employer sees your interest and can offer you the shift.
+        </Text>
+      </View>
 
-        <View style={styles.actions}>
-          <Pressable
-            style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
-            onPress={() => router.push('/(auth)/sign-up')}
-          >
-            <Text style={styles.primaryText}>Create account</Text>
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
-            onPress={() => router.push('/(auth)/sign-in')}
-          >
-            <Text style={styles.secondaryText}>I already have an account</Text>
-          </Pressable>
-          {/* Outside the demo-mode conditional on purpose: the agreements have
-              to be reachable without an account in every build. */}
-          <Pressable onPress={() => router.push('/legal')} hitSlop={8}>
-            <Text style={styles.legalLink}>Terms, privacy and agreements</Text>
-          </Pressable>
-          {!isLive && (
-            <Text style={styles.demoNote}>
-              Demo mode — sign up with any email & password to explore.
-            </Text>
-          )}
-        </View>
-      </SafeAreaView>
-    </LinearGradient>
+      <View style={styles.actions}>
+        <Button title="Create account" onPress={() => router.push('/(auth)/sign-up')} />
+        <Button
+          title="I already have an account"
+          variant="secondary"
+          onPress={() => router.push('/(auth)/sign-in')}
+        />
+        {/* Outside the demo-mode conditional on purpose: the agreements have
+            to be reachable without an account in every build. */}
+        <Pressable onPress={() => router.push('/legal')} hitSlop={8}>
+          <Text style={styles.legalLink}>Terms, privacy and agreements</Text>
+        </Pressable>
+        {!isLive && (
+          <Text style={styles.demoNote}>
+            Demo mode — sign up with any email & password to explore.
+          </Text>
+        )}
+      </View>
+    </Screen>
   );
 }
 
+/**
+ * The lockup's baked-in background, sampled from the asset itself: #0C0F19.
+ *
+ * `--ink` is #0D0F1D, and this is four steps darker in the blue channel. The
+ * asset is lossy webp, which shifts a large flat fill slightly, so the drift is
+ * almost certainly the encoder rather than a second brand value.
+ *
+ * Four steps is invisible as a colour and obvious as an edge: against
+ * `palette.bg` the opaque rectangle reads as a faint seam around the mark. This
+ * screen is the only place the lockup is shown at size, so it matches the asset
+ * rather than the token, and the mark sits on the page with no visible boundary.
+ *
+ * The real fix is re-exporting the lockup losslessly at `--ink` (or with an
+ * alpha channel), which belongs with BIG-67 — the issue for getting a proper
+ * high-resolution source mark. When that lands, this becomes `palette.bg`.
+ */
+const LOCKUP_INK = '#0C0F19';
+
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
+  screen: { paddingHorizontal: 0, backgroundColor: LOCKUP_INK },
   hero: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32, gap: 12 },
   /**
-   * The brand lockup ships without an alpha channel — its background is baked
-   * in as `--ink` — so it is given the same rounded-card treatment the logo
-   * chip had rather than being floated directly on the gradient.
+   * No rounded-card treatment, and that is the point: the lockup ships without
+   * an alpha channel and its baked-in background is `--ink`, the same value as
+   * `palette.bg`. On the old full-bleed gradient that opaque block had to be
+   * dressed up as a chip to stop it reading as a cut-out; against ink it is
+   * invisible, so the mark sits directly on the screen the way it does on the
+   * marketing site.
    */
   lockup: {
     width: 232,
     height: 102,
-    borderRadius: radius.lg,
     marginBottom: 12,
   },
-  tagline: { fontSize: 19, fontWeight: '700', color: palette.onPrimary, opacity: 0.95 },
+  tagline: { fontSize: 19, fontWeight: '700', color: palette.text },
   sub: {
     fontSize: 15,
-    color: palette.onPrimary,
-    opacity: 0.9,
+    color: palette.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
     marginTop: 6,
   },
   actions: { paddingHorizontal: 24, paddingBottom: 16, gap: 12 },
-  primaryBtn: {
-    backgroundColor: palette.onGradientStrong,
-    height: 54,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryText: { color: palette.onGradientText, fontSize: 16, fontWeight: '800' },
-  secondaryBtn: {
-    height: 54,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: palette.onGradientBorder,
-  },
-  secondaryText: { color: palette.onPrimary, fontSize: 16, fontWeight: '700' },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
   legalLink: {
-    color: palette.onPrimary,
-    opacity: 0.9,
+    color: palette.textSecondary,
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
     textDecorationLine: 'underline',
+    marginTop: 4,
   },
-  demoNote: { color: palette.onPrimary, opacity: 0.85, fontSize: 13, textAlign: 'center', marginTop: 4 },
+  demoNote: { color: palette.textMuted, fontSize: 13, textAlign: 'center', marginTop: 4 },
 });

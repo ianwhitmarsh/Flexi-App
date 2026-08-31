@@ -111,6 +111,13 @@ export interface Backend {
   declineOffer(offerId: string): Promise<void>;
   /** Confirmed bookings for the current worker, newest first. */
   listMyBookings(): Promise<Booking[]>;
+
+  /**
+   * Shifts this worker has already worked, newest first. Separate from
+   * `listMyBookings`, which is upcoming confirmed work — earnings are about
+   * what is done and paid.
+   */
+  listCompletedBookings(): Promise<Booking[]>;
   /** Store an Expo push token for the signed-in user. */
   registerPushToken(token: string): Promise<void>;
 

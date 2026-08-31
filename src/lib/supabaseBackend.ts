@@ -707,6 +707,21 @@ export class SupabaseBackend implements Backend {
       shift: row.shifts ? toShift(row.shifts) : undefined,
     }));
   }
+  async listCompletedBookings(): Promise<Booking[]> {
+    const id = await this.uid();
+    const { data, error } = await this.sb
+      .from('bookings')
+      .select('*, shifts(*, businesses(*))')
+      .eq('worker_id', id)
+      .eq('status', 'completed')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((row) => ({
+      ...toBooking(row),
+      shift: row.shifts ? toShift(row.shifts) : undefined,
+    }));
+  }
+
 
   async registerPushToken(token: string): Promise<void> {
     const id = await this.uid();

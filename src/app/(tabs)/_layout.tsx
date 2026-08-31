@@ -43,6 +43,16 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="earnings"
+        options={{
+          title: 'Earnings',
+          // Mirror of My Shifts: the employer has no earnings, the worker has
+          // no postings, so each tab is hidden for the other role.
+          href: isBusiness ? null : '/earnings',
+          tabBarIcon: ({ color, size }) => <Ionicons name="cash" size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="matches"
         options={{
           title: 'Messages',
