@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ShiftCard } from '@/components/cards';
 import { InterestSentModal } from '@/components/InterestSentModal';
@@ -10,6 +10,7 @@ import { SwipeDeck, type SwipeDir } from '@/components/SwipeDeck';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
 import { PAYROLL_NOT_READY_MESSAGE } from '@/lib/payroll';
+import { showAlert } from '@/components/AlertHost';
 import { useSession } from '@/lib/session';
 import type { Booking, InterestedWorker, Match, Offer, Shift } from '@/lib/types';
 import { formatDate, formatTimeRange } from '@/lib/util';
@@ -76,21 +77,21 @@ export default function Discover() {
     try {
       const res = await backend.acceptOffer(offer.id);
       if (res.status === 'accepted') {
-        Alert.alert("You're booked", `${offer.shift?.title ?? 'The shift'} is yours.`);
+        showAlert("You're booked", `${offer.shift?.title ?? 'The shift'} is yours.`);
       } else if (res.status === 'filled') {
-        Alert.alert('This shift was just filled', 'Another worker accepted it first.');
+        showAlert('This shift was just filled', 'Another worker accepted it first.');
       } else if (res.status === 'payroll_not_ready') {
         // Flexi is the W-2 employer, so nobody can be booked before they are
         // legally onboarded. Point them straight at the step that fixes it.
-        Alert.alert(PAYROLL_NOT_READY_MESSAGE, "You're set up to work in a minute — we just need your tax and payment details before you can be booked.", [
+        showAlert(PAYROLL_NOT_READY_MESSAGE, "You're set up to work in a minute — we just need your tax and payment details before you can be booked.", [
           { text: 'Not now', style: 'cancel' },
           { text: 'Set up now', onPress: () => router.push('/(tabs)/profile') },
         ]);
       } else {
-        Alert.alert("You're already booked during this time", 'Free up that slot to take this one.');
+        showAlert("You're already booked during this time", 'Free up that slot to take this one.');
       }
     } catch (e: any) {
-      Alert.alert('Could not accept', e?.message ?? 'Something went wrong.');
+      showAlert('Could not accept', e?.message ?? 'Something went wrong.');
     } finally {
       setAcceptingId(null);
       // Refresh either way: an accepted or filled offer is no longer live.
@@ -103,7 +104,7 @@ export default function Discover() {
     try {
       await backend.declineOffer(offer.id);
     } catch (e: any) {
-      Alert.alert('Could not decline', e?.message ?? 'Something went wrong.');
+      showAlert('Could not decline', e?.message ?? 'Something went wrong.');
     } finally {
       setAcceptingId(null);
       // The declined offer is no longer live, so the list has to be re-read.
@@ -119,7 +120,7 @@ export default function Discover() {
 
   const messageWorker = (card: InterestedWorker) => {
     if (card.threadId) router.push(`/match/${card.threadId}`);
-    else Alert.alert('No conversation yet', 'This conversation could not be opened. Pull to refresh and try again.');
+    else showAlert('No conversation yet', 'This conversation could not be opened. Pull to refresh and try again.');
   };
 
   return (

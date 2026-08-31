@@ -17,11 +17,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
 import { Avatar, Button, Card, EmptyState, IconButton, Screen } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
+import { showAlert } from '@/components/AlertHost';
 import { useSession } from '@/lib/session';
 import type { InterestedWorker, WorkerProfile } from '@/lib/types';
 import { formatRate } from '@/lib/util';
@@ -65,7 +66,7 @@ export default function WorkerDetail() {
       // the signed URL that makes it readable is minted here and expires.
       const url = await backend.resolveResumeUrl(worker.resumeUrl);
       if (!url) {
-        Alert.alert('Résumé unavailable', 'This résumé could not be opened right now.');
+        showAlert('Résumé unavailable', 'This résumé could not be opened right now.');
         return;
       }
       if (url.startsWith('http')) {
@@ -74,7 +75,7 @@ export default function WorkerDetail() {
         await Linking.openURL(url);
       }
     } catch {
-      Alert.alert('Résumé', worker.resumeName ?? 'Saved résumé');
+      showAlert('Résumé', worker.resumeName ?? 'Saved résumé');
     }
   };
 

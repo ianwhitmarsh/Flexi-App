@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, Button, Card, Screen } from '@/components/ui';
 import { BusinessProfileForm } from '@/features/BusinessProfileForm';
@@ -11,6 +11,7 @@ import { EmployerVoiceForm } from '@/features/EmployerVoiceForm';
 import { WorkerProfileForm } from '@/features/WorkerProfileForm';
 import { palette, radius } from '@/constants/theme';
 import type { PayrollStatus } from '@/lib/payroll';
+import { showAlert } from '@/components/AlertHost';
 import { useSession } from '@/lib/session';
 import { formatRate } from '@/lib/util';
 
@@ -48,7 +49,7 @@ export default function Profile() {
       await backend.refreshPayrollStatus();
       await refresh();
     } catch (e: any) {
-      Alert.alert('Could not start payroll setup', e?.message ?? 'Something went wrong.');
+      showAlert('Could not start payroll setup', e?.message ?? 'Something went wrong.');
     } finally {
       setPayrollBusy(false);
     }
@@ -63,7 +64,7 @@ export default function Profile() {
       // the signed URL that makes it readable is minted here and expires.
       const url = await backend.resolveResumeUrl(worker.resumeUrl);
       if (!url) {
-        Alert.alert('Résumé unavailable', 'This résumé could not be opened right now.');
+        showAlert('Résumé unavailable', 'This résumé could not be opened right now.');
         return;
       }
       if (url.startsWith('http')) {
@@ -72,13 +73,13 @@ export default function Profile() {
         await Linking.openURL(url);
       }
     } catch {
-      Alert.alert('Résumé', worker.resumeName ?? 'Saved résumé');
+      showAlert('Résumé', worker.resumeName ?? 'Saved résumé');
     }
   };
 
   const switchRole = () => {
     const other = isWorker ? 'business' : 'worker';
-    Alert.alert(
+    showAlert(
       `Switch to ${other === 'business' ? 'hiring' : 'finding shifts'}?`,
       'You can switch back anytime from your profile.',
       [

@@ -5,6 +5,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AlertHost } from '@/components/AlertHost';
 import { palette } from '@/constants/theme';
 import { SessionProvider, useSession } from '@/lib/session';
 import type { Account } from '@/lib/types';
@@ -90,6 +91,7 @@ export default function RootLayout() {
         <SessionProvider>
           <StatusBar style="light" />
           <AuthGate />
+          <AlertHost />
         </SessionProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
