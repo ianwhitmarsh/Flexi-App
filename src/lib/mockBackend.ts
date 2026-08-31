@@ -22,6 +22,7 @@ import {
   SEED_BUSINESSES,
   SEED_PAST_SHIFTS,
   SEED_PENDING_SHIFT,
+  SEED_UPCOMING_SHIFT,
   SEED_SHIFTS,
   SEED_WORKERS,
 } from './seed';
@@ -259,7 +260,9 @@ function seedDB(): DB {
   return {
     version: 1,
     accounts,
-    shifts: [...SEED_SHIFTS, ...SEED_PAST_SHIFTS, SEED_PENDING_SHIFT].map((s) => ({ ...s })),
+    shifts: [...SEED_SHIFTS, ...SEED_PAST_SHIFTS, SEED_PENDING_SHIFT, SEED_UPCOMING_SHIFT].map(
+      (s) => ({ ...s }),
+    ),
     swipes,
     matches: [],
     messages: [],

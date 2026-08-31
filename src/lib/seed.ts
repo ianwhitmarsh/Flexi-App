@@ -579,6 +579,30 @@ export const SEED_PAST_SHIFTS: Shift[] = [
 ];
 
 /**
+ * Work already booked and still to come, so the worker's My Shifts tab opens
+ * with something in it. Status is `filled`, not `open`, so it stays out of
+ * everyone else's deck — it is spoken for.
+ */
+export const SEED_UPCOMING_SHIFT: Shift = {
+  id: 'shift_upcoming_booked',
+  businessId: 'biz_hotel',
+  title: 'Banquet Barista — Conference',
+  role: 'Barista',
+  payRateCents: 2400,
+  payType: 'hour',
+  date: soon(2),
+  startTime: '07:30',
+  endTime: '15:30',
+  location: 'W 5th St, Austin',
+  description: 'Coffee service for a 300-person conference breakfast and mid-morning break.',
+  requirements: ['Espresso experience', 'Black and whites'],
+  status: 'filled',
+  fillMode: 'race',
+  timezone: TZ,
+  createdAt: now,
+};
+
+/**
  * An ended shift whose timesheet the employer has not approved yet. This is
  * what the Timesheets tab opens on, and approving it is what moves money in
  * the demo.
@@ -616,6 +640,14 @@ export const SEED_BOOKINGS: {
   /** `confirmed` means worked but not yet approved by the employer. */
   status: 'completed' | 'confirmed';
 }[] = [
+  {
+    id: 'bk_upcoming',
+    shiftId: 'shift_upcoming_booked',
+    workerId: 'wk_jordan',
+    businessId: 'biz_hotel',
+    daysAgo: 0,
+    status: 'confirmed',
+  },
   {
     id: 'bk_pending',
     shiftId: 'shift_pending_approval',

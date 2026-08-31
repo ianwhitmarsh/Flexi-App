@@ -38,7 +38,9 @@ export default function TabsLayout() {
         name="shifts"
         options={{
           title: 'My Shifts',
-          href: isBusiness ? '/shifts' : null,
+          // Both roles have shifts, they just differ: an employer manages
+          // postings, a worker sees the work they are booked on.
+          href: '/shifts',
           tabBarIcon: ({ color, size }) => <Ionicons name="briefcase" size={size} color={color} />,
         }}
       />

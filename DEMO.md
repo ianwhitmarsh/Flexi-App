@@ -43,18 +43,42 @@ kitchens, warehouses, events and a hotel. Swipe right on one: the copy says
 *Interest sent*, and nothing is booked. That is the point — swiping opens a
 conversation, it never commits anyone.
 
-**2. Earnings tab.** *Paid today* with a figure on it, a seven-day total, and
+**2. My Shifts.** The work Jordan is committed to — *Banquet Barista* at The
+Ardent Hotel, with the time and the address. Upcoming only; finished work lives
+in Earnings.
+
+**3. Earnings tab.** *Paid today* with a figure on it, a seven-day total, and
 the shifts behind it. This is "Work today. Paid today." made concrete.
 
-**3. Sign out. Sign in as the employer.** My Shifts → *Weekend Barista* carries
+**4. Sign out. Sign in as the employer.** My Shifts → *Weekend Barista* carries
 a **Fastest fill** badge. Tap **Interested workers**.
 
-**4. The queue.** Three baristas with photographs, headlines and profiles.
+**5. The queue.** Three baristas with photographs, headlines and profiles.
 Select two or three and **Send offer** — one batch, everyone gets it at once.
 
-**5. Sign back in as the worker.** The offer is at the top of Discover with the
+**6. Sign back in as the worker.** The offer is at the top of Discover with the
 shift details and pay. Accept it. It books, and the losing offers are retired
 in the same transaction.
+
+**7. Employer → Timesheets.** Mia Contreras, *Barista — Yesterday*, **$176.00**,
+8 hrs at $22/hr, awaiting approval. Read the amber line out loud — it
+auto-approves at 8pm so nobody waits on the employer to get paid. Tap
+**Approve and pay**.
+
+**8. Sign in as Mia** (`wk_mia@demo.flexi` / `demo`) **→ Earnings.** The $176 is
+there. That is the loop closing across two people, and it is the strongest
+moment in the demo.
+
+## Resetting between runs
+
+In the browser console:
+
+```js
+localStorage.clear(); location.reload()
+```
+
+Mia's timesheet goes back to unapproved, offers clear, and Jordan's history
+returns.
 
 ## What to say when asked
 
