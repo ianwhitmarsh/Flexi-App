@@ -83,6 +83,10 @@ const soon = (offsetDays: number) => {
 
 const now = new Date().toISOString();
 
+// Every demo shift is race mode. Sequential (one-at-a-time, timed exclusive)
+// is not built yet, and My Shifts only surfaces the Interested queue for race
+// shifts — so a seeded `standard` shift is a dead end an employer cannot offer
+// from.
 export const SEED_SHIFTS: Shift[] = [
   {
     id: 'shift_barista_sat',
@@ -117,7 +121,7 @@ export const SEED_SHIFTS: Shift[] = [
     description: 'Opening shift. Set up the bar, prep pastries, and run the early commuter rush.',
     requirements: ['Early starts', 'Food handler card'],
     status: 'open',
-    fillMode: 'standard',
+    fillMode: 'race',
     timezone: TZ,
     createdAt: now,
   },
@@ -153,7 +157,7 @@ export const SEED_SHIFTS: Shift[] = [
     description: 'Keep the pit moving on our busiest night. Overtime available if you want it.',
     requirements: ['Reliable', 'Can lift 40 lbs'],
     status: 'open',
-    fillMode: 'standard',
+    fillMode: 'race',
     timezone: TZ,
     createdAt: now,
   },
@@ -189,7 +193,7 @@ export const SEED_SHIFTS: Shift[] = [
     description: 'Overnight pick line with a night differential. Quiet floor, steady pace.',
     requirements: ['Overnight availability', 'Steel toe boots'],
     status: 'open',
-    fillMode: 'standard',
+    fillMode: 'race',
     timezone: TZ,
     createdAt: now,
   },
@@ -207,7 +211,7 @@ export const SEED_SHIFTS: Shift[] = [
     description: 'Front register during the after-work rush. Friendly, quick, and accurate.',
     requirements: ['POS experience', 'Evening availability'],
     status: 'open',
-    fillMode: 'standard',
+    fillMode: 'race',
     timezone: TZ,
     createdAt: now,
   },
@@ -225,7 +229,7 @@ export const SEED_SHIFTS: Shift[] = [
     description: 'Slice, build sandwiches, and keep the case stocked through the Sunday crowd.',
     requirements: ['Food handler card', 'Weekend availability'],
     status: 'open',
-    fillMode: 'standard',
+    fillMode: 'race',
     timezone: TZ,
     createdAt: now,
   },
@@ -279,7 +283,7 @@ export const SEED_SHIFTS: Shift[] = [
     description: 'Check-ins, guest requests, and handover to the night auditor.',
     requirements: ['Hotel PMS experience', 'Customer service'],
     status: 'open',
-    fillMode: 'standard',
+    fillMode: 'race',
     timezone: TZ,
     createdAt: now,
   },
@@ -532,7 +536,7 @@ export const SEED_PAST_SHIFTS: Shift[] = [
     description: 'Afternoon bar cover.',
     requirements: ['Espresso experience'],
     status: 'closed',
-    fillMode: 'standard',
+    fillMode: 'race',
     timezone: TZ,
     createdAt: now,
   },
@@ -568,7 +572,7 @@ export const SEED_PAST_SHIFTS: Shift[] = [
     description: 'Outbound pick and pack.',
     requirements: ['Can lift 50 lbs'],
     status: 'closed',
-    fillMode: 'standard',
+    fillMode: 'race',
     timezone: TZ,
     createdAt: now,
   },
