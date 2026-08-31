@@ -760,3 +760,43 @@ export const SEED_HISTORY_SHIFTS: Shift[] = HISTORY.shifts;
 
 /** Completed bookings for that history, spread across the seeded workers. */
 export const SEED_HISTORY_BOOKINGS = HISTORY.bookings;
+
+
+/**
+ * Scripted conversations, applied to the first few seeded threads.
+ *
+ * Threads open on a worker's first like, so without this every conversation in
+ * the demo is empty — which reads as broken rather than new. `fromWorker` says
+ * who sent the line; the employer speaks first, as they do in the app.
+ */
+export const SEED_CONVERSATIONS: { fromWorker: boolean; body: string }[][] = [
+  [
+    { fromWorker: false, body: "Hi Jordan — saw you're interested in the Saturday bar. Have you pulled shots on a La Marzocco before?" },
+    { fromWorker: true, body: 'I have, spent two years on a Linea. Happy to come in early to dial in if that helps.' },
+    { fromWorker: false, body: 'That would be great. Doors at 6:45, service starts at 7.' },
+    { fromWorker: true, body: "Perfect, I'll be there for 6:40." },
+  ],
+  [
+    { fromWorker: false, body: 'Morning! Quick one — are you comfortable opening on your own?' },
+    { fromWorker: true, body: 'Yes, I opened five days a week at my last place. Alarm codes and float included.' },
+    { fromWorker: false, body: "Brilliant. I'll send the offer over shortly." },
+  ],
+  [
+    { fromWorker: true, body: 'Hi! Just flagging I have a food handler card and ServSafe, in case that matters for the line.' },
+    { fromWorker: false, body: 'It does, thanks for saying. Grill station — are you good on a flat top at volume?' },
+    { fromWorker: true, body: 'Very. Friday dinner rushes were my normal.' },
+  ],
+  [
+    { fromWorker: false, body: 'Hi — this one is a turnover day, 90 rooms with a team of six. Still interested?' },
+    { fromWorker: true, body: "Definitely. I've done turnovers at that scale before." },
+  ],
+  [
+    { fromWorker: true, body: 'Is parking on site for this one, or should I plan for the garage?' },
+    { fromWorker: false, body: 'Garage on 5th, we validate. Bring the ticket to the front desk.' },
+    { fromWorker: true, body: 'Got it, thanks.' },
+  ],
+  [
+    { fromWorker: false, body: 'Black and whites for this one — do you have your own?' },
+    { fromWorker: true, body: 'I do, pressed and ready.' },
+  ],
+];

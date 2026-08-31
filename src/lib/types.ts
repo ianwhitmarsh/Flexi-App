@@ -402,6 +402,7 @@ export interface AdminSnapshot {
   offers: {
     id: string;
     batchId: string;
+    shiftId: string;
     shiftTitle: string;
     companyName: string;
     workerName: string;
@@ -411,6 +412,7 @@ export interface AdminSnapshot {
   }[];
   bookings: {
     id: string;
+    shiftId: string;
     workerName: string;
     companyName: string;
     shiftTitle: string;
@@ -421,6 +423,7 @@ export interface AdminSnapshot {
   }[];
   threads: {
     id: string;
+    shiftId: string;
     workerName: string;
     companyName: string;
     shiftTitle: string;

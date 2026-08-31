@@ -154,7 +154,7 @@ export default function AdminDashboard() {
         </View>
 
         <Text style={styles.hint}>
-          Rows in Workers, Employers and Shifts open the full record and its activity trail.
+          Every row opens a record. Offers, bookings and conversations open the shift they concern, where the whole exchange is on one trail.
         </Text>
 
         <View style={styles.nav}>
@@ -297,7 +297,7 @@ export default function AdminDashboard() {
         {section === 'Offers' && (
           <Table cols={[['Worker', 1.4], ['Shift', 1.6], ['Employer', 1.4], ['Status', 0.9], ['Sent', 1.1], ['Responded', 1.1], ['Batch', 1]]}>
             {rows.offers.map((o) => (
-              <Row key={o.id}>
+              <Row key={o.id} onPress={() => router.push(`/admin/shift/${o.shiftId}`)}>
                 <Cell flex={1.4}><Text style={styles.td} numberOfLines={1}>{o.workerName}</Text></Cell>
                 <Cell flex={1.6}><Text style={styles.tdMuted} numberOfLines={1}>{o.shiftTitle}</Text></Cell>
                 <Cell flex={1.4}><Text style={styles.tdMuted} numberOfLines={1}>{o.companyName}</Text></Cell>
@@ -313,7 +313,7 @@ export default function AdminDashboard() {
         {section === 'Bookings' && (
           <Table cols={[['Worker', 1.4], ['Shift', 1.6], ['Employer', 1.4], ['Date', 1], ['Status', 1.1], ['Hours', 0.7], ['Gross', 1]]}>
             {rows.bookings.map((b) => (
-              <Row key={b.id}>
+              <Row key={b.id} onPress={() => router.push(`/admin/shift/${b.shiftId}`)}>
                 <Cell flex={1.4}><Text style={styles.td} numberOfLines={1}>{b.workerName}</Text></Cell>
                 <Cell flex={1.6}><Text style={styles.tdMuted} numberOfLines={1}>{b.shiftTitle}</Text></Cell>
                 <Cell flex={1.4}><Text style={styles.tdMuted} numberOfLines={1}>{b.companyName}</Text></Cell>
@@ -329,7 +329,7 @@ export default function AdminDashboard() {
         {section === 'Messages' && (
           <Table cols={[['Worker', 1.3], ['Employer', 1.3], ['Shift', 1.5], ['Messages', 0.8], ['Last message', 2.4]]}>
             {rows.threads.map((th) => (
-              <Row key={th.id}>
+              <Row key={th.id} onPress={() => router.push(`/admin/shift/${th.shiftId}`)}>
                 <Cell flex={1.3}><Text style={styles.td} numberOfLines={1}>{th.workerName}</Text></Cell>
                 <Cell flex={1.3}><Text style={styles.tdMuted} numberOfLines={1}>{th.companyName}</Text></Cell>
                 <Cell flex={1.5}><Text style={styles.tdMuted} numberOfLines={1}>{th.shiftTitle}</Text></Cell>

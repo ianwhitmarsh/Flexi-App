@@ -20,6 +20,7 @@ import { presentOfferNotificationLocally } from './push';
 import {
   SEED_BOOKINGS,
   SEED_BUSINESSES,
+  SEED_CONVERSATIONS,
   SEED_PAST_SHIFTS,
   SEED_HISTORY_BOOKINGS,
   SEED_HISTORY_SHIFTS,
@@ -223,6 +224,16 @@ function seedDB(): DB {
   }
 
   const swipes: Swipe[] = [];
+  // Interest is staggered over the past few days rather than all stamped
+  // "now". Identical timestamps made every thread sort as equally recent, so
+  // empty ones outranked real conversations, and a demo where fourteen people
+  // all swiped this second does not read as a marketplace.
+  let interestIndex = 0;
+  const interestAt = () => {
+    const at = new Date();
+    at.setMinutes(at.getMinutes() - (interestIndex += 47));
+    return at.toISOString();
+  };
   for (const w of SEED_WORKERS) {
     const { likedShiftIds, ...worker } = w;
     accounts[w.id] = {
@@ -243,7 +254,7 @@ function seedDB(): DB {
         shiftId,
         workerId: w.id,
         direction: 'like',
-        createdAt: new Date().toISOString(),
+        createdAt: interestAt(),
       });
     }
   }
@@ -262,6 +273,51 @@ function seedDB(): DB {
       status: b.status,
       createdAt: created.toISOString(),
     };
+  });
+
+  // A like opens a conversation, mirroring the `on_swipe` trigger. Done here
+  // rather than left to `backfillThreads` on load so the scripted messages
+  // below have threads to attach to.
+  const allShifts = [
+    ...SEED_SHIFTS,
+    ...SEED_PAST_SHIFTS,
+    ...SEED_HISTORY_SHIFTS,
+    SEED_PENDING_SHIFT,
+    SEED_UPCOMING_SHIFT,
+  ];
+  const matches: Match[] = [];
+  for (const sw of swipes) {
+    const shift = allShifts.find((sh) => sh.id === sw.shiftId);
+    if (!shift) continue;
+    matches.push({
+      id: uid('match'),
+      shiftId: shift.id,
+      workerId: sw.workerId,
+      businessId: shift.businessId,
+      createdAt: sw.createdAt,
+    });
+  }
+
+  // Put words in the first few threads. A thread opens on a like, so without
+  // this every conversation in the demo is empty.
+  const messages: Message[] = [];
+  const seededThreads = matches.slice(0, SEED_CONVERSATIONS.length);
+  seededThreads.forEach((thread: Match, i: number) => {
+    const script = SEED_CONVERSATIONS[i];
+    script.forEach((line, j) => {
+      // Minutes after the like that opened the thread, not before it.
+      const base = new Date(thread.createdAt).getTime();
+      const at = new Date(base + (j + 1) * 6 * 60_000).toISOString();
+      messages.push({
+        id: uid('msg'),
+        matchId: thread.id,
+        senderId: line.fromWorker ? thread.workerId : thread.businessId,
+        body: line.body,
+        createdAt: at,
+      });
+      thread.lastMessage = line.body;
+      thread.lastMessageAt = at;
+    });
   });
 
   for (const h of SEED_HISTORY_BOOKINGS) {
@@ -286,8 +342,8 @@ function seedDB(): DB {
       SEED_UPCOMING_SHIFT,
     ].map((s) => ({ ...s })),
     swipes,
-    matches: [],
-    messages: [],
+    matches,
+    messages,
     offerBatches: [],
     offers: [],
     bookings,
@@ -965,6 +1021,7 @@ export class MockBackend implements Backend {
       .map((o) => ({
         id: o.id,
         batchId: o.batchId,
+        shiftId: o.shiftId,
         shiftTitle: shiftById.get(o.shiftId)?.title ?? o.shiftId,
         companyName: companyName(shiftById.get(o.shiftId)?.businessId ?? ''),
         workerName: workerName(o.workerId),
@@ -977,6 +1034,7 @@ export class MockBackend implements Backend {
       .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
       .map((b) => ({
         id: b.id,
+        shiftId: b.shiftId,
         workerName: workerName(b.workerId),
         companyName: companyName(b.businessId),
         shiftTitle: shiftById.get(b.shiftId)?.title ?? 'Shift',
@@ -990,6 +1048,7 @@ export class MockBackend implements Backend {
       .sort((x, y) => (y.lastMessageAt ?? y.createdAt).localeCompare(x.lastMessageAt ?? x.createdAt))
       .map((m) => ({
         id: m.id,
+        shiftId: m.shiftId,
         workerName: workerName(m.workerId),
         companyName: companyName(m.businessId),
         shiftTitle: shiftById.get(m.shiftId)?.title ?? 'Shift',
@@ -1211,6 +1270,9 @@ export class MockBackend implements Backend {
     );
     const offers = db.offers.filter((o) => o.shiftId === id);
     const bookings = db.bookings.filter((b) => b.shiftId === id);
+    const threadIdsForShift = new Set(
+      db.matches.filter((m) => m.shiftId === id).map((m) => m.id),
+    );
 
     const timeline: AdminEvent[] = [
       {
@@ -1226,6 +1288,16 @@ export class MockBackend implements Backend {
       })),
       ...offerEvents(offers, (o) => workerName(o.workerId)),
       ...bookingEvents(bookings, (b) => workerName(b.workerId)),
+      // The conversation is part of what transpired on a shift, so it belongs
+      // on the same trail as the offers and the booking.
+      ...db.messages
+        .filter((m) => threadIdsForShift.has(m.matchId))
+        .map((m) => ({
+          at: m.createdAt,
+          kind: 'message' as const,
+          summary: `${db.accounts[m.senderId]?.worker?.fullName ?? companyName(m.senderId)} sent a message`,
+          detail: m.body,
+        })),
     ].sort(newestFirst);
 
     return {
