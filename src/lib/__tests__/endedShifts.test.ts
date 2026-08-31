@@ -9,7 +9,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { MockBackend } from '../mockBackend';
+import { DB_KEY, MockBackend } from '../mockBackend';
 import { hasShiftEnded, shiftEndsAt } from '../util';
 import type { Backend } from '../backend';
 
@@ -145,9 +145,9 @@ describe('a shift that has ended', () => {
     const batch = await backend.sendOffers(shift.id, [worker]);
 
     // Move the shift into the past behind the offer's back.
-    const db = JSON.parse((await AsyncStorage.getItem('flexi.db.v1'))!);
+    const db = JSON.parse((await AsyncStorage.getItem(DB_KEY))!);
     db.shifts.find((s: { id: string }) => s.id === shift.id).date = isoDay(-1);
-    await AsyncStorage.setItem('flexi.db.v1', JSON.stringify(db));
+    await AsyncStorage.setItem(DB_KEY, JSON.stringify(db));
 
     const fresh = new MockBackend();
     await fresh.signIn(WORKER.email, WORKER.password);
@@ -165,9 +165,9 @@ describe('a shift that has ended', () => {
     await backend.signIn(WORKER.email, WORKER.password);
     expect(await backend.listMyOffers()).toHaveLength(1);
 
-    const db = JSON.parse((await AsyncStorage.getItem('flexi.db.v1'))!);
+    const db = JSON.parse((await AsyncStorage.getItem(DB_KEY))!);
     db.shifts.find((s: { id: string }) => s.id === shift.id).date = isoDay(-1);
-    await AsyncStorage.setItem('flexi.db.v1', JSON.stringify(db));
+    await AsyncStorage.setItem(DB_KEY, JSON.stringify(db));
 
     const fresh = new MockBackend();
     await fresh.signIn(WORKER.email, WORKER.password);
@@ -185,9 +185,9 @@ describe('a shift that has ended', () => {
     expect((await backend.listInterested()).length).toBeGreaterThan(0);
     expect((await backend.interestedWorkers(shift.id)).length).toBeGreaterThan(0);
 
-    const db = JSON.parse((await AsyncStorage.getItem('flexi.db.v1'))!);
+    const db = JSON.parse((await AsyncStorage.getItem(DB_KEY))!);
     db.shifts.find((s: { id: string }) => s.id === shift.id).date = isoDay(-1);
-    await AsyncStorage.setItem('flexi.db.v1', JSON.stringify(db));
+    await AsyncStorage.setItem(DB_KEY, JSON.stringify(db));
 
     const fresh = new MockBackend();
     await fresh.signIn(BIZ.email, BIZ.password);
