@@ -859,64 +859,141 @@ export class MockBackend implements Backend {
     await this.load();
     const db = this.data;
 
-    const grossOf = (b: Booking) => {
-      const shift = db.shifts.find((s) => s.id === b.shiftId);
-      if (!shift) return 0;
-      return Math.round(shiftHours(shift) * shift.payRateCents);
+    const shiftById = new Map(db.shifts.map((s) => [s.id, s]));
+    const workerName = (id: string) => db.accounts[id]?.worker?.fullName ?? id;
+    const companyName = (id: string) => db.accounts[id]?.business?.companyName ?? id;
+    const hoursOf = (shiftId: string) => {
+      const shift = shiftById.get(shiftId);
+      return shift ? shiftHours(shift) : 0;
+    };
+    const grossOf = (shiftId: string) => {
+      const shift = shiftById.get(shiftId);
+      return shift ? Math.round(shiftHours(shift) * shift.payRateCents) : 0;
     };
 
-    const workerAccounts = Object.values(db.accounts).filter((a) => a.worker);
-    const businessAccounts = Object.values(db.accounts).filter((a) => a.business);
+    const likes = db.swipes.filter((sw) => sw.role === 'worker' && sw.direction !== 'pass');
     const completed = db.bookings.filter((b) => b.status === 'completed');
     const pending = db.bookings.filter((b) => b.status === 'confirmed');
+    const workerAccounts = Object.values(db.accounts).filter((a) => a.worker);
+    const businessAccounts = Object.values(db.accounts).filter((a) => a.business);
 
     const workers = workerAccounts
       .map((a) => {
+        const w = a.worker!;
         const mine = completed.filter((b) => b.workerId === a.userId);
         return {
           id: a.userId,
-          fullName: a.worker!.fullName,
-          city: a.worker!.city,
-          headline: a.worker!.headline,
-          payrollStatus: a.worker!.payrollStatus ?? 'not_started',
+          email: a.email,
+          fullName: w.fullName,
+          city: w.city,
+          headline: w.headline,
+          bio: w.bio,
+          skills: w.skills,
+          availability: w.availability,
+          yearsExperience: w.yearsExperience,
+          desiredRateCents: w.desiredRateCents,
+          payrollStatus: w.payrollStatus ?? ('not_started' as const),
+          hasResume: !!w.resumeUrl,
           shiftsWorked: mine.length,
-          grossEarnedCents: mine.reduce((sum, b) => sum + grossOf(b), 0),
-          avatarUrl: a.worker!.avatarUrl,
+          hoursWorked: Math.round(mine.reduce((sum, b) => sum + hoursOf(b.shiftId), 0) * 10) / 10,
+          grossEarnedCents: mine.reduce((sum, b) => sum + grossOf(b.shiftId), 0),
+          interestCount: likes.filter((sw) => sw.workerId === a.userId).length,
+          offersReceived: db.offers.filter((o) => o.workerId === a.userId).length,
+          avatarUrl: w.avatarUrl,
         };
       })
       .sort((x, y) => y.grossEarnedCents - x.grossEarnedCents);
 
     const businesses = businessAccounts
       .map((a) => {
+        const b = a.business!;
         const posted = db.shifts.filter((s) => s.businessId === a.userId);
-        const theirs = completed.filter((b) => b.businessId === a.userId);
+        const postedIds = new Set(posted.map((s) => s.id));
+        const theirs = completed.filter((bk) => bk.businessId === a.userId);
+        const voice = b.aiProfile ?? {};
         return {
           id: a.userId,
-          companyName: a.business!.companyName,
-          category: a.business!.category,
-          city: a.business!.city,
+          email: a.email,
+          companyName: b.companyName,
+          category: b.category,
+          city: b.city,
+          contactName: b.contactName,
+          about: b.about,
+          hasVoiceProfile: Object.keys(voice).length > 0,
           shiftsPosted: posted.length,
+          shiftsOpen: posted.filter((s) => s.status === 'open').length,
           shiftsFilled: posted.filter((s) => s.status === 'filled').length,
-          grossSpendCents: theirs.reduce((sum, b) => sum + grossOf(b), 0),
+          interestReceived: likes.filter((sw) => postedIds.has(sw.shiftId)).length,
+          offersSent: db.offers.filter((o) => postedIds.has(o.shiftId)).length,
+          bookings: db.bookings.filter((bk) => bk.businessId === a.userId).length,
+          grossSpendCents: theirs.reduce((sum, bk) => sum + grossOf(bk.shiftId), 0),
         };
       })
       .sort((x, y) => y.grossSpendCents - x.grossSpendCents);
 
-    const recentBookings = [...db.bookings]
-      .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
-      .slice(0, 25)
-      .map((b) => {
-        const shift = db.shifts.find((s) => s.id === b.shiftId);
+    const shifts = [...db.shifts]
+      .sort((x, y) => y.date.localeCompare(x.date))
+      .map((s) => {
+        const booked = db.bookings.find(
+          (b) => b.shiftId === s.id && b.status !== 'cancelled_by_employer' && b.status !== 'cancelled_by_worker',
+        );
         return {
-          id: b.id,
-          workerName: db.accounts[b.workerId]?.worker?.fullName ?? b.workerId,
-          companyName: db.accounts[b.businessId]?.business?.companyName ?? b.businessId,
-          shiftTitle: shift?.title ?? 'Shift',
-          date: shift?.date ?? b.createdAt.slice(0, 10),
-          status: b.status,
-          grossCents: grossOf(b),
+          id: s.id,
+          title: s.title,
+          role: s.role,
+          companyName: companyName(s.businessId),
+          date: s.date,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          location: s.location,
+          payRateCents: s.payRateCents,
+          payType: s.payType,
+          status: s.status,
+          fillMode: s.fillMode,
+          timezone: s.timezone,
+          interested: likes.filter((sw) => sw.shiftId === s.id).length,
+          offers: db.offers.filter((o) => o.shiftId === s.id).length,
+          bookedWorker: booked ? workerName(booked.workerId) : undefined,
         };
       });
+
+    const offers = [...db.offers]
+      .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
+      .map((o) => ({
+        id: o.id,
+        batchId: o.batchId,
+        shiftTitle: shiftById.get(o.shiftId)?.title ?? o.shiftId,
+        companyName: companyName(shiftById.get(o.shiftId)?.businessId ?? ''),
+        workerName: workerName(o.workerId),
+        status: o.status,
+        createdAt: o.createdAt,
+        respondedAt: o.respondedAt,
+      }));
+
+    const bookings = [...db.bookings]
+      .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
+      .map((b) => ({
+        id: b.id,
+        workerName: workerName(b.workerId),
+        companyName: companyName(b.businessId),
+        shiftTitle: shiftById.get(b.shiftId)?.title ?? 'Shift',
+        date: shiftById.get(b.shiftId)?.date ?? b.createdAt.slice(0, 10),
+        status: b.status,
+        hours: hoursOf(b.shiftId),
+        grossCents: grossOf(b.shiftId),
+      }));
+
+    const threads = [...db.matches]
+      .sort((x, y) => (y.lastMessageAt ?? y.createdAt).localeCompare(x.lastMessageAt ?? x.createdAt))
+      .map((m) => ({
+        id: m.id,
+        workerName: workerName(m.workerId),
+        companyName: companyName(m.businessId),
+        shiftTitle: shiftById.get(m.shiftId)?.title ?? 'Shift',
+        messages: db.messages.filter((msg) => msg.matchId === m.id).length,
+        lastMessage: m.lastMessage,
+        lastMessageAt: m.lastMessageAt,
+      }));
 
     return {
       generatedAt: new Date().toISOString(),
@@ -926,14 +1003,24 @@ export class MockBackend implements Backend {
         shiftsPosted: db.shifts.length,
         shiftsOpen: db.shifts.filter((s) => s.status === 'open').length,
         shiftsFilled: db.shifts.filter((s) => s.status === 'filled').length,
+        shiftsClosed: db.shifts.filter((s) => s.status === 'closed').length,
         offersSent: db.offers.length,
+        offersAccepted: db.offers.filter((o) => o.status === 'accepted').length,
         bookings: db.bookings.length,
-        grossPaidCents: completed.reduce((sum, b) => sum + grossOf(b), 0),
-        pendingApprovalCents: pending.reduce((sum, b) => sum + grossOf(b), 0),
+        threads: db.matches.length,
+        messages: db.messages.length,
+        interestSignals: likes.length,
+        payrollReady: workerAccounts.filter((a) => a.worker?.payrollStatus === 'ready').length,
+        grossPaidCents: completed.reduce((sum, b) => sum + grossOf(b.shiftId), 0),
+        pendingApprovalCents: pending.reduce((sum, b) => sum + grossOf(b.shiftId), 0),
+        bookedValueCents: db.bookings.reduce((sum, b) => sum + grossOf(b.shiftId), 0),
       },
       workers,
       businesses,
-      recentBookings,
+      shifts,
+      offers,
+      bookings,
+      threads,
     };
   }
 

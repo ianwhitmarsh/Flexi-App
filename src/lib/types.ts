@@ -329,39 +329,103 @@ export interface AdminSnapshot {
     shiftsPosted: number;
     shiftsOpen: number;
     shiftsFilled: number;
+    shiftsClosed: number;
     offersSent: number;
+    offersAccepted: number;
     bookings: number;
+    threads: number;
+    messages: number;
+    interestSignals: number;
+    payrollReady: number;
     /** Gross wages across completed work, in cents. */
     grossPaidCents: number;
     /** Completed work still awaiting employer approval, in cents. */
     pendingApprovalCents: number;
+    /** Gross across every booking regardless of state. */
+    bookedValueCents: number;
   };
   workers: {
     id: string;
+    email: string;
     fullName: string;
     city: string;
     headline: string;
+    bio: string;
+    skills: string[];
+    availability: string[];
+    yearsExperience: number;
+    desiredRateCents?: number;
     payrollStatus: PayrollStatus;
+    hasResume: boolean;
     shiftsWorked: number;
+    hoursWorked: number;
     grossEarnedCents: number;
+    interestCount: number;
+    offersReceived: number;
     avatarUrl?: string;
   }[];
   businesses: {
     id: string;
+    email: string;
     companyName: string;
     category: string;
     city: string;
+    contactName: string;
+    about: string;
+    hasVoiceProfile: boolean;
     shiftsPosted: number;
+    shiftsOpen: number;
     shiftsFilled: number;
+    interestReceived: number;
+    offersSent: number;
+    bookings: number;
     grossSpendCents: number;
   }[];
-  recentBookings: {
+  shifts: {
+    id: string;
+    title: string;
+    role: string;
+    companyName: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    location: string;
+    payRateCents: number;
+    payType: string;
+    status: ShiftStatus;
+    fillMode: FillMode;
+    timezone?: string;
+    interested: number;
+    offers: number;
+    bookedWorker?: string;
+  }[];
+  offers: {
+    id: string;
+    batchId: string;
+    shiftTitle: string;
+    companyName: string;
+    workerName: string;
+    status: OfferStatus;
+    createdAt: string;
+    respondedAt?: string;
+  }[];
+  bookings: {
     id: string;
     workerName: string;
     companyName: string;
     shiftTitle: string;
     date: string;
     status: BookingStatus;
+    hours: number;
     grossCents: number;
+  }[];
+  threads: {
+    id: string;
+    workerName: string;
+    companyName: string;
+    shiftTitle: string;
+    messages: number;
+    lastMessage?: string;
+    lastMessageAt?: string;
   }[];
 }
