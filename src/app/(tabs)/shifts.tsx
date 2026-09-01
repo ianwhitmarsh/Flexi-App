@@ -19,6 +19,10 @@ function EmployerShifts() {
     setLoading(true);
     try {
       setShifts(await backend.myShifts());
+    } catch {
+      // The session can vanish under a mounted screen — signing out, or Flexi
+      // support leaving an account. There is nothing to show and nobody to
+      // tell; the gate is already redirecting.
     } finally {
       setLoading(false);
     }
@@ -139,6 +143,10 @@ function WorkerShifts() {
           .filter((b) => b.shift && !hasShiftEnded(b.shift))
           .sort((a, b) => shiftStartsAt(a.shift!).getTime() - shiftStartsAt(b.shift!).getTime()),
       );
+    } catch {
+      // The session can vanish under a mounted screen — signing out, or Flexi
+      // support leaving an account. There is nothing to show and nobody to
+      // tell; the gate is already redirecting.
     } finally {
       setLoading(false);
     }

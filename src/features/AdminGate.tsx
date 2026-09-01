@@ -14,14 +14,19 @@
  * It exists now because the back office stopped being read-only: it can write
  * modules and open people's accounts, and leaving that on an unauthenticated
  * route while the demo is on a public tunnel was the wrong trade.
+ *
+ * Renders as an OVERLAY rather than wrapping the navigator. Swapping the Stack
+ * out for this screen unmounts the navigator, which resets it to its anchor
+ * route — so leaving a support session landed on the welcome screen instead of
+ * the back office. A gate must not be able to move you.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Button, Card, Screen } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
 
 const UNLOCK_KEY = 'flexi.admin.v1';
@@ -29,7 +34,7 @@ const UNLOCK_KEY = 'flexi.admin.v1';
 /** Overridable per deployment; the default is for the demo only. */
 const PASSCODE = process.env.EXPO_PUBLIC_ADMIN_PASSCODE || 'flexi';
 
-export function AdminGate({ children }: { children: React.ReactNode }) {
+export function AdminGate() {
   const [unlocked, setUnlocked] = useState<boolean | null>(null);
   const [entry, setEntry] = useState('');
   const [wrong, setWrong] = useState(false);
@@ -48,20 +53,12 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
     setUnlocked(true);
   }, [entry]);
 
-  if (unlocked === null) {
-    return (
-      <Screen>
-        <View style={styles.centre}>
-          <ActivityIndicator size="large" color={palette.primary} />
-        </View>
-      </Screen>
-    );
-  }
-
-  if (unlocked) return <>{children}</>;
+  // `null` is "still reading storage" — draw the plain backdrop rather than a
+  // spinner, so an unlock that resolves immediately does not flash.
+  if (unlocked) return null;
 
   return (
-    <Screen>
+    <View style={styles.overlay}>
       <View style={styles.centre}>
         <Card style={styles.card}>
           <View style={styles.icon}>
@@ -86,14 +83,25 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
             style={[styles.input, wrong && styles.inputWrong]}
           />
           {wrong ? <Text style={styles.error}>That&apos;s not it.</Text> : null}
-          <Button title="Unlock" onPress={submit} disabled={!entry.trim()} />
+          {unlocked === false ? (
+            <Button title="Unlock" onPress={submit} disabled={!entry.trim()} />
+          ) : null}
         </Card>
       </View>
-    </Screen>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  overlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: palette.bg,
+    zIndex: 20,
+  },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: { width: '100%', maxWidth: 380, gap: 12 },
   icon: {

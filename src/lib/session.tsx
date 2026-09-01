@@ -28,6 +28,14 @@ interface SessionValue {
   actingAs: Impersonation | null;
   /** Hand the app back to whoever was signed in before support opened it. */
   stopActingAs: () => Promise<void>;
+  /**
+   * Where to land after a support session ends — the back-office record it was
+   * opened from. Held here rather than navigated from the banner because the
+   * account goes null in the same tick, and the auth gate would otherwise win
+   * the race and send a now-accountless app to the welcome screen.
+   */
+  supportReturn: { kind: string; id: string } | null;
+  clearSupportReturn: () => void;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -37,6 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(true);
   const [actingAs, setActingAs] = useState<Impersonation | null>(null);
+  const [supportReturn, setSupportReturn] = useState<{ kind: string; id: string } | null>(null);
 
   const refresh = useCallback(async () => {
     const [acc, acting] = await Promise.all([backend.getAccount(), backend.getActingAs()]);
@@ -45,9 +54,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [backend]);
 
   const stopActingAs = useCallback(async () => {
+    const target = actingAs
+      ? { kind: actingAs.role === 'worker' ? 'worker' : 'business', id: actingAs.userId }
+      : null;
     await backend.adminStopActingAs();
+    setSupportReturn(target);
     await refresh();
-  }, [backend, refresh]);
+  }, [backend, refresh, actingAs]);
+
+  const clearSupportReturn = useCallback(() => setSupportReturn(null), []);
 
   useEffect(() => {
     let active = true;
@@ -118,8 +133,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
       actingAs,
       stopActingAs,
+      supportReturn,
+      clearSupportReturn,
     }),
-    [backend, account, loading, refresh, signIn, signUp, signOut, actingAs, stopActingAs],
+    [backend, account, loading, refresh, signIn, signUp, signOut, actingAs, stopActingAs, supportReturn, clearSupportReturn],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

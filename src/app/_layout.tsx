@@ -21,13 +21,34 @@ function isOnboarded(account: Account | null) {
 
 /** Redirects between auth → onboarding → app based on session state. */
 function AuthGate() {
-  const { account, loading } = useSession();
+  const { account, loading, supportReturn, clearSupportReturn } = useSession();
   const segments = useSegments();
   const router = useRouter();
 
+  const root = segments[0] as string | undefined;
+
+  // Leaving a support session lands back on the record it was opened from.
+  // Runs before the gate below and short-circuits it, so a session that ends
+  // with nobody signed in returns to the back office rather than the welcome
+  // screen.
   useEffect(() => {
-    if (loading) return;
-    const root = segments[0] as string | undefined;
+    if (!supportReturn) return;
+    // Held until the navigation has actually committed. Clearing it as soon as
+    // `replace` is called drops the suppression a frame too early, and the
+    // gate below — seeing no account and the tabs still active — sends the app
+    // to the welcome screen before the back office ever renders.
+    if (root === 'admin') {
+      clearSupportReturn();
+      return;
+    }
+    router.replace({
+      pathname: '/admin/[kind]/[id]',
+      params: { kind: supportReturn.kind, id: supportReturn.id },
+    });
+  }, [supportReturn, root, router, clearSupportReturn]);
+
+  useEffect(() => {
+    if (loading || supportReturn) return;
     const inAuth = root === '(auth)';
     const inOnboarding = root === 'onboarding';
     // The legal documents must be readable without an account — App Store
@@ -60,7 +81,7 @@ function AuthGate() {
     if (inAuth || inOnboarding || root === undefined) {
       router.replace('/(tabs)');
     }
-  }, [account, loading, segments, router]);
+  }, [account, loading, segments, router, supportReturn]);
 
   if (loading) {
     return (
@@ -99,11 +120,13 @@ function AuthGate() {
 
   // The back office writes modules and opens people's accounts, so it does not
   // hang off an open route. `AdminGate` is a demo lock, not access control —
-  // read its header before relying on it.
+  // read its header before relying on it. It sits *over* the navigator rather
+  // than around it; wrapping would unmount the Stack and reset the route.
   return (
     <>
       <SupportBanner />
-      {segments[0] === 'admin' ? <AdminGate>{stack}</AdminGate> : stack}
+      {stack}
+      {root === 'admin' ? <AdminGate /> : null}
     </>
   );
 }

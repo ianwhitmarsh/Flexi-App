@@ -54,6 +54,10 @@ export default function Discover() {
         setOffers(myOffers);
         setBookings(myBookings);
       }
+    } catch {
+      // The session can vanish under a mounted screen — signing out, or Flexi
+      // support leaving an account. There is nothing to show and nobody to
+      // tell; the gate is already redirecting.
     } finally {
       setLoading(false);
     }

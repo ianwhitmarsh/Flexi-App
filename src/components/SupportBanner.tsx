@@ -21,6 +21,7 @@ export function SupportBanner() {
 
   if (!actingAs) return null;
 
+
   return (
     <View style={[styles.bar, { paddingTop: insets.top + 8 }]}>
       <Ionicons name="eye" size={16} color={palette.onGradientText} />
