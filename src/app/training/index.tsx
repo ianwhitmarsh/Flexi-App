@@ -6,8 +6,8 @@
  * to get hired more". Modules already earned drop to the bottom — still
  * listed, since knowing you already hold something is part of the answer.
  *
- * The player itself lands with BIG-93; until then a module opens an honest
- * "not yet" rather than a fake start.
+ * Not every catalogue entry has been written yet. Those say so rather than
+ * opening an empty player.
  */
 
 import { Ionicons } from '@expo/vector-icons';
@@ -69,11 +69,18 @@ export default function TrainingCatalog() {
     return { available: open, earned: modules.filter((m) => heldNames.has(m.name)) };
   }, [modules, heldNames]);
 
-  const openable = (m: TrainingModule) =>
+  // A published catalogue entry can outrun its content — say so rather than
+  // opening an empty player.
+  const open = async (m: TrainingModule) => {
+    if (await backend.getModuleContent(m.id)) {
+      router.push({ pathname: '/training/[id]', params: { id: m.id } });
+      return;
+    }
     showAlert(
-      'Not open yet',
-      `"${m.name}" is in the catalogue so you can see what it covers and what it opens up. The module player ships with the next release.`,
+      'Not written yet',
+      `"${m.name}" is in the catalogue so you can see what it covers and what it opens up. The module itself is still being written.`,
     );
+  };
 
   return (
     <Screen edges={['top']}>
@@ -117,7 +124,7 @@ export default function TrainingCatalog() {
             <>
               <Text style={styles.section}>Open to you</Text>
               {available.map((m) => (
-                <Pressable key={m.id} onPress={() => openable(m)}>
+                <Pressable key={m.id} onPress={() => open(m)}>
                   <Card style={styles.module}>
                     <View style={styles.moduleTop}>
                       <View style={[styles.icon, { backgroundColor: KIND[m.kind].wash }]}>

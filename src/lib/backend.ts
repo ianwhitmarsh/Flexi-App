@@ -16,6 +16,7 @@ import type {
   InterestedWorker,
   Match,
   Message,
+  ModuleContent,
   Offer,
   OfferBatch,
   PayrollStatus,
@@ -135,6 +136,22 @@ export interface Backend {
    * up more work.
    */
   listTrainingCatalog(): Promise<TrainingModule[]>;
+
+  /**
+   * The body of one module, or `null` when it has not been written yet — a
+   * published catalogue entry without content is a real state, not an error.
+   */
+  getModuleContent(moduleId: string): Promise<ModuleContent | null>;
+
+  /**
+   * Record a pass. Mints the permanent badge and, where the module's clearance
+   * expires, dates it from now.
+   *
+   * `minutes` is the worker's actual time in the module, which is paid working
+   * time. Passing twice does not mint a second badge — it refreshes the
+   * clearance on the one already held. See BIG-94.
+   */
+  completeModule(moduleId: string, minutes: number): Promise<Credential>;
 
   /**
    * Shifts this worker has already worked, newest first. Separate from

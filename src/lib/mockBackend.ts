@@ -23,6 +23,7 @@ import {
   SEED_CONVERSATIONS,
   SEED_CREDENTIALS,
   SEED_MODULES,
+  SEED_MODULE_CONTENT,
   SEED_PAST_SHIFTS,
   SEED_HISTORY_BOOKINGS,
   SEED_HISTORY_SHIFTS,
@@ -44,6 +45,7 @@ import type {
   InterestedWorker,
   Match,
   Message,
+  ModuleContent,
   Offer,
   OfferBatch,
   ResumeFile,
@@ -914,6 +916,51 @@ export class MockBackend implements Backend {
 
   async listTrainingCatalog(): Promise<TrainingModule[]> {
     return SEED_MODULES.map((m) => ({ ...m }));
+  }
+
+  async getModuleContent(moduleId: string): Promise<ModuleContent | null> {
+    return SEED_MODULE_CONTENT.find((c) => c.moduleId === moduleId) ?? null;
+  }
+
+  async completeModule(moduleId: string, minutes: number): Promise<Credential> {
+    await this.load();
+    const meId = this.me().userId;
+    const module = SEED_MODULES.find((m) => m.id === moduleId);
+    if (!module) throw new Error('That module no longer exists.');
+
+    const clearsUntil = module.clearanceMonths
+      ? (() => {
+          const d = new Date();
+          d.setMonth(d.getMonth() + module.clearanceMonths!);
+          return d.toISOString().slice(0, 10);
+        })()
+      : undefined;
+
+    // Passing again renews the clearance rather than minting a second badge:
+    // `earnedAt` is when they first learned this, and that date does not move.
+    const existing = this.data.credentials.find(
+      (c) => c.workerId === meId && c.name === module.name,
+    );
+    if (existing) {
+      existing.clearsUntil = clearsUntil;
+      existing.minutes += minutes;
+      await this.persist();
+      return { ...existing };
+    }
+
+    const credential: Credential = {
+      id: `cred_${meId}_${moduleId}`,
+      workerId: meId,
+      name: module.name,
+      kind: module.kind,
+      issuerName: module.issuerName,
+      earnedAt: new Date().toISOString().slice(0, 10),
+      clearsUntil,
+      minutes,
+    };
+    this.data.credentials.push(credential);
+    await this.persist();
+    return { ...credential };
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

@@ -25,6 +25,7 @@ import type {
   InterestedWorker,
   Match,
   Message,
+  ModuleContent,
   Offer,
   OfferBatch,
   ResumeFile,
@@ -728,6 +729,14 @@ export class SupabaseBackend implements Backend {
   /** Empty until the modules table lands, for the same reason as above. */
   async listTrainingCatalog(): Promise<TrainingModule[]> {
     return [];
+  }
+
+  async getModuleContent(): Promise<ModuleContent | null> {
+    return null;
+  }
+
+  async completeModule(): Promise<Credential> {
+    throw new Error('Training is not available on the live backend yet.');
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

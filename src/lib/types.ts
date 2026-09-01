@@ -49,7 +49,8 @@ export type CredentialKind =
   | 'alcohol'
   | 'foodHandler'
   | 'equipment'
-  | 'service';
+  | 'service'
+  | 'cash';
 
 /**
  * A training credential a worker holds.
@@ -104,6 +105,51 @@ export interface TrainingModule {
   unlocksRoles: string[];
   /** How many employers in the worker's city ask for it. */
   employerCount: number;
+  /**
+   * How long the *clearance* lasts once earned. Absent means it never lapses.
+   * The badge is permanent either way — see `Credential`.
+   */
+  clearanceMonths?: number;
+}
+
+/** One screen of a module: something to read, sometimes something to notice. */
+export interface ModuleSection {
+  id: string;
+  title: string;
+  body: string;
+  /** The practical aside — what this looks like on the actual job. */
+  note?: string;
+}
+
+/**
+ * A quiz question.
+ *
+ * `explanation` is required rather than optional on purpose: a wrong answer
+ * that only says "wrong" teaches nothing, and this quiz exists to make someone
+ * competent, not to sort them.
+ */
+export interface QuizQuestion {
+  id: string;
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+/**
+ * What is actually inside a module.
+ *
+ * `passMark` is a mastery threshold, not a grade. Retakes are unlimited, the
+ * score is never stored against the worker, and no employer ever sees it —
+ * see BIG-93. Kept separate from `TrainingModule` so the catalogue can list a
+ * module without loading its whole body.
+ */
+export interface ModuleContent {
+  moduleId: string;
+  sections: ModuleSection[];
+  questions: QuizQuestion[];
+  /** Correct answers needed to pass. */
+  passMark: number;
 }
 
 export type AiTone = 'casual' | 'professional' | 'warm';

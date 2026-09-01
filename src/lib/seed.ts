@@ -10,7 +10,14 @@
  * first paint needs network — open the app once before demoing offline.
  */
 
-import type { Business, Credential, Shift, TrainingModule, WorkerProfile } from './types';
+import type {
+  Business,
+  Credential,
+  ModuleContent,
+  Shift,
+  TrainingModule,
+  WorkerProfile,
+} from './types';
 
 /** Austin's zone. Every seeded shift's wall-clock time is local to it. */
 const TZ = 'America/Chicago';
@@ -943,6 +950,7 @@ export const SEED_MODULES: TrainingModule[] = [
     questions: 10,
     unlocksRoles: ['Line Cook', 'Prep Cook'],
     employerCount: 4,
+    clearanceMonths: 12,
   },
   {
     id: 'mod_allergen',
@@ -955,6 +963,7 @@ export const SEED_MODULES: TrainingModule[] = [
     questions: 6,
     unlocksRoles: ['Line Cook', 'Server'],
     employerCount: 3,
+    clearanceMonths: 12,
   },
   {
     id: 'mod_food_handler',
@@ -966,6 +975,7 @@ export const SEED_MODULES: TrainingModule[] = [
     questions: 25,
     unlocksRoles: ['Line Cook', 'Prep Cook', 'Server', 'Barista'],
     employerCount: 6,
+    clearanceMonths: 24,
   },
   {
     id: 'mod_tabc',
@@ -977,6 +987,7 @@ export const SEED_MODULES: TrainingModule[] = [
     questions: 30,
     unlocksRoles: ['Bartender', 'Barback', 'Server'],
     employerCount: 4,
+    clearanceMonths: 24,
   },
   {
     id: 'mod_espresso',
@@ -1001,6 +1012,7 @@ export const SEED_MODULES: TrainingModule[] = [
     questions: 8,
     unlocksRoles: ['Server', 'Banquet Server'],
     employerCount: 2,
+    clearanceMonths: 12,
   },
   {
     id: 'mod_dock',
@@ -1013,11 +1025,12 @@ export const SEED_MODULES: TrainingModule[] = [
     questions: 12,
     unlocksRoles: ['Warehouse Associate', 'Picker/Packer'],
     employerCount: 2,
+    clearanceMonths: 12,
   },
   {
     id: 'mod_cash',
     name: 'Cash Handling & Close',
-    kind: 'service',
+    kind: 'cash',
     issuerName: 'Barton Springs Market',
     summary: 'Opening a till, counting down, card disputes, and what to do when the drawer is short.',
     minutes: 16,
@@ -1025,6 +1038,7 @@ export const SEED_MODULES: TrainingModule[] = [
     questions: 8,
     unlocksRoles: ['Cashier', 'Shift Lead'],
     employerCount: 3,
+    clearanceMonths: 12,
   },
   {
     id: 'mod_event_setup',
@@ -1037,5 +1051,157 @@ export const SEED_MODULES: TrainingModule[] = [
     questions: 10,
     unlocksRoles: ['Event Crew', 'Banquet Server'],
     employerCount: 2,
+    clearanceMonths: 12,
+  },
+];
+
+/**
+ * Written module content.
+ *
+ * Only some modules are authored — a catalogue entry is a real thing to
+ * publish before the body exists, and the app says so rather than opening an
+ * empty player. Writing the rest is content work, not engineering.
+ *
+ * The voice is deliberately plain and second-person: this is read by someone
+ * on their phone before a shift, not by a student. Every section carries one
+ * idea, and every wrong answer explains itself, because the quiz is there to
+ * make someone competent rather than to sort them (BIG-93).
+ */
+export const SEED_MODULE_CONTENT: ModuleContent[] = [
+  {
+    moduleId: 'mod_cash',
+    passMark: 6,
+    sections: [
+      {
+        id: 'sec_cash_open',
+        title: 'Opening your till',
+        body: "Count your float before you serve anyone, and do it where a manager can see you. If it doesn't match what the sheet says, say so then — not at the end of the night. A till that starts wrong is a till that ends wrong, and the person who counted it last is the one who gets asked about it.",
+        note: 'Floats at Barton Springs are $150. The count sheet lives in the drawer under the register.',
+      },
+      {
+        id: 'sec_cash_take',
+        title: 'Taking cash',
+        body: "Handle one transaction at a time. Say the amount they handed you out loud, leave that note on the ledge of the drawer until you've counted the change back into their hand, and only then put it away. Almost every dispute about a wrong note comes from a cashier who put it in the drawer too early.",
+        note: "Count change up from the total, not down from the note — it's harder to get wrong out loud.",
+      },
+      {
+        id: 'sec_cash_cards',
+        title: 'Cards and declines',
+        body: "A decline is between the customer and their bank. Say the card was declined, ask if they have another, and leave it there — never guess at why, and never say it out loud in front of a queue. If a card is retained by the terminal, it goes to a manager, not back to the customer.",
+        note: 'We never write down card numbers, and we never take a card number over the phone.',
+      },
+      {
+        id: 'sec_cash_close',
+        title: 'Counting down',
+        body: "At close, count the drawer twice before you record anything, and record what you counted — not what you expected. A short drawer is a normal thing that happens; a short drawer someone tried to hide is the thing that ends jobs. Flag it, sign it, and go home.",
+        note: "If you're more than $5 out either way, get a manager before you sign the sheet.",
+      },
+    ],
+    questions: [
+      {
+        id: 'q_cash_1',
+        prompt: 'You count your opening float and it is $20 short. What do you do?',
+        options: [
+          'Note it on the sheet and start serving — it will probably even out',
+          'Tell a manager before you take a single transaction',
+          'Take $20 from the next till over so the numbers match',
+          'Wait until close and mention it then',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Raise it before you serve anyone. Once transactions start, nobody can tell whether the shortage was there at the beginning or appeared during your shift — and that ambiguity lands on you.',
+      },
+      {
+        id: 'q_cash_2',
+        prompt: 'A customer pays with a $50 note for a $12 order. When does that note go into the drawer?',
+        options: [
+          'Straight away, so it does not get lost',
+          'After you have counted their change back to them',
+          'At the end of the transaction, along with the receipt',
+          'It does not matter as long as the total is right',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Leave it on the drawer ledge until the change is in their hand. If they then say they gave you a $20, the note is right there in front of both of you.',
+      },
+      {
+        id: 'q_cash_3',
+        prompt: "A card declines and there's a queue behind them. What do you say?",
+        options: [
+          '"That card has been declined — do you have another one?"',
+          '"Your card was declined, you might be over your limit"',
+          '"The bank has blocked this, you should call them"',
+          'Nothing — hand the card back and wait for them to work it out',
+        ],
+        correctIndex: 0,
+        explanation:
+          'State the fact and offer the next step. Why a card declined is between the customer and their bank, and guessing at it in front of a queue embarrasses someone for no reason.',
+      },
+      {
+        id: 'q_cash_4',
+        prompt: 'The terminal retains a customer’s card. What happens to it?',
+        options: [
+          'Hand it back and tell them to try somewhere else',
+          'Put it in the drawer and give it back at the end of your shift',
+          'It goes to a manager',
+          'Cut it up in front of them as the terminal instructs',
+        ],
+        correctIndex: 2,
+        explanation:
+          'A retained card goes to a manager. It is not yours to return or destroy, and handling it yourself puts you in the middle of something between the bank and the cardholder.',
+      },
+      {
+        id: 'q_cash_5',
+        prompt: 'When you count down at close, what goes on the sheet?',
+        options: [
+          'What you counted',
+          'What the register says the drawer should hold',
+          'What you counted, adjusted to the nearest dollar',
+          'What you counted, unless it is short — then get it to match first',
+        ],
+        correctIndex: 0,
+        explanation:
+          'Record what is actually in the drawer. The whole point of the count is to catch a difference; a sheet edited to match the expected total destroys the only signal anyone had.',
+      },
+      {
+        id: 'q_cash_6',
+        prompt: 'Your drawer is $12 short at close. What do you do?',
+        options: [
+          'Put $12 of your own money in so it balances',
+          'Record the shortage and get a manager before you sign',
+          'Record it and sign — shortages happen',
+          'Recount until it comes out right',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Over $5 either way, a manager signs it with you. Covering a shortage out of your own pocket looks like hiding one, and it is also the store taking your wages — which it may not do.',
+      },
+      {
+        id: 'q_cash_7',
+        prompt: 'A customer rings to confirm an order and offers to pay by reading out their card number. What do you do?',
+        options: [
+          'Take it and key it into the terminal',
+          'Take it and write it down for a manager to process',
+          'Tell them we cannot take card details over the phone',
+          'Take it only if the manager says it is fine',
+        ],
+        correctIndex: 2,
+        explanation:
+          'We never take card numbers over the phone and never write one down. That is true whoever is asking, including a manager — a written card number is a liability the moment it exists.',
+      },
+      {
+        id: 'q_cash_8',
+        prompt: 'What is the best way to count change back to a customer?',
+        options: [
+          'Count down from the note they gave you',
+          'Count up from the order total to the note',
+          'Hand it over and let them count it',
+          'Read the amount off the register and hand it over',
+        ],
+        correctIndex: 1,
+        explanation:
+          "Count up from the total — “that’s twelve, thirteen, fourteen, fifteen, and five is twenty.” It is much harder to get wrong out loud, and the customer can follow along.",
+      },
+    ],
   },
 ];

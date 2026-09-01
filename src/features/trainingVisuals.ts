@@ -20,6 +20,7 @@ export const KIND: Record<
   foodHandler: { icon: 'shield-checkmark', tint: '#7CA0FF', wash: 'rgba(59,107,255,0.20)' },
   equipment: { icon: 'cafe', tint: palette.pulseTint, wash: palette.tintPrimary },
   service: { icon: 'restaurant', tint: palette.fluxTint, wash: 'rgba(139,92,246,0.18)' },
+  cash: { icon: 'card', tint: palette.likeDeep, wash: palette.tintLike },
 };
 
 /**
