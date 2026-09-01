@@ -819,7 +819,7 @@ export const SEED_CONVERSATIONS: { fromWorker: boolean; body: string }[][] = [
  * carry no `issuerName`; they travel with the worker between employers. See
  * BIG-94.
  */
-export const SEED_CREDENTIALS: Credential[] = [
+const NARRATED_CREDENTIALS: Credential[] = [
   {
     id: 'cred_jordan_safety',
     workerId: 'wk_jordan',
@@ -1204,4 +1204,69 @@ export const SEED_MODULE_CONTENT: ModuleContent[] = [
       },
     ],
   },
+];
+
+/**
+ * The rest of the training roster.
+ *
+ * The three workers above are hand-written because their states are the ones
+ * worth demonstrating — current, expiring, lapsed. Everyone else is here so
+ * an employer opening their training screen sees a real roster rather than
+ * two names, which is the difference between a screen you can judge and one
+ * you cannot.
+ *
+ * `[workerId, moduleId, earned days ago, minutes]`. The name, kind, issuer and
+ * clearance length are read off the module, so a roster row cannot drift from
+ * the catalogue it came from.
+ */
+const ROSTER: [string, string, number, number][] = [
+  ['wk_ana', 'mod_espresso', 76, 24],
+  ['wk_ana', 'mod_cash', 40, 15],
+  ['wk_ana', 'mod_food_handler', 210, 0],
+  ['wk_ty', 'mod_espresso', 120, 19],
+  ['wk_ty', 'mod_kitchen_safety', 33, 15],
+  ['wk_ty', 'mod_food_handler', 260, 0],
+  ['wk_priyanka', 'mod_dock', 64, 27],
+  ['wk_priyanka', 'mod_event_setup', 29, 21],
+  ['wk_marcus', 'mod_kitchen_safety', 410, 13],
+  ['wk_marcus', 'mod_allergen', 410, 11],
+  ['wk_marcus', 'mod_dock', 88, 24],
+  ['wk_lena', 'mod_banquet', 52, 17],
+  ['wk_lena', 'mod_event_setup', 52, 22],
+  ['wk_lena', 'mod_food_handler', 190, 0],
+  ['wk_ruben', 'mod_kitchen_safety', 17, 18],
+  ['wk_ruben', 'mod_allergen', 17, 12],
+  ['wk_hannah', 'mod_espresso', 143, 20],
+  ['wk_hannah', 'mod_cash', 96, 17],
+  ['wk_omar', 'mod_kitchen_safety', 355, 16],
+  ['wk_omar', 'mod_banquet', 71, 19],
+  ['wk_omar', 'mod_event_setup', 71, 20],
+  ['wk_sofia', 'mod_espresso', 25, 23],
+  ['wk_sofia', 'mod_cash', 25, 14],
+  ['wk_caleb', 'mod_kitchen_safety', 380, 15],
+  ['wk_caleb', 'mod_allergen', 380, 10],
+  ['wk_caleb', 'mod_dock', 12, 26],
+  ['wk_grace', 'mod_kitchen_safety', 61, 14],
+  ['wk_grace', 'mod_banquet', 44, 18],
+  ['wk_grace', 'mod_event_setup', 44, 19],
+  ['wk_grace', 'mod_food_handler', 150, 0],
+];
+
+export const SEED_CREDENTIALS: Credential[] = [
+  ...NARRATED_CREDENTIALS,
+  ...ROSTER.map(([workerId, moduleId, earnedDaysAgo, minutes]) => {
+    const module = SEED_MODULES.find((m) => m.id === moduleId)!;
+    return {
+      id: `cred_${workerId}_${moduleId}`,
+      workerId,
+      name: module.name,
+      kind: module.kind,
+      issuerName: module.issuerName,
+      earnedAt: ago(earnedDaysAgo),
+      clearsUntil: module.clearanceMonths
+        ? soon(Math.round(module.clearanceMonths * 30.4) - earnedDaysAgo)
+        : undefined,
+      minutes,
+    };
+  }),
 ];

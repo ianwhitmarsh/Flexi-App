@@ -33,8 +33,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * which of their badges carries a clock.
  */
 export function clearanceOf(credential: Credential, now: Date): ClearanceState {
-  if (!credential.clearsUntil) return 'permanent';
-  const days = daysUntil(credential.clearsUntil, now);
+  return clearanceUntil(credential.clearsUntil, now);
+}
+
+/**
+ * The same question asked of a bare date, for callers that hold a completion
+ * rather than a whole credential.
+ */
+export function clearanceUntil(clearsUntil: string | undefined, now: Date): ClearanceState {
+  if (!clearsUntil) return 'permanent';
+  const days = daysUntil(clearsUntil, now);
   if (days < 0) return 'lapsed';
   return days <= EXPIRY_WARNING_DAYS ? 'expiring' : 'current';
 }

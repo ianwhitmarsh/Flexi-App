@@ -152,6 +152,35 @@ export interface ModuleContent {
   passMark: number;
 }
 
+/**
+ * One worker's completion of one module, as an employer sees it.
+ *
+ * Note what is not here: no score, no number of attempts, no time-to-pass
+ * ranking. An employer learns that someone passed and when their clearance
+ * runs out, and nothing else — a quiz that fed into who gets work would be an
+ * employment test. See BIG-93.
+ */
+export interface TrainingCompletion {
+  workerId: string;
+  workerName: string;
+  avatarUrl?: string;
+  earnedAt: string;
+  clearsUntil?: string;
+  minutes: number;
+  /**
+   * Set when the worker earned this at a *different* employer and is being
+   * credited for it here. Whether that should count at all is BIG-94's open
+   * question 3, so the app shows where it came from rather than hiding it.
+   */
+  viaIssuer?: string;
+}
+
+/** An employer's own module, with everyone who has passed it. */
+export interface EmployerTrainingModule {
+  module: TrainingModule;
+  completions: TrainingCompletion[];
+}
+
 export type AiTone = 'casual' | 'professional' | 'warm';
 
 export interface AiFaq {

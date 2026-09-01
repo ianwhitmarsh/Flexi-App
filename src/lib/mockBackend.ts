@@ -42,6 +42,7 @@ import type {
   Booking,
   Business,
   Credential,
+  EmployerTrainingModule,
   InterestedWorker,
   Match,
   Message,
@@ -961,6 +962,36 @@ export class MockBackend implements Backend {
     this.data.credentials.push(credential);
     await this.persist();
     return { ...credential };
+  }
+
+  async listEmployerTraining(): Promise<EmployerTrainingModule[]> {
+    await this.load();
+    const company = this.me().business?.companyName;
+    if (!company) return [];
+
+    const workerOf = (workerId: string) =>
+      Object.values(this.data.accounts).find((a) => a.userId === workerId)?.worker;
+
+    return SEED_MODULES.filter((m) => m.issuerName === company).map((module) => ({
+      module,
+      completions: this.data.credentials
+        // Matched by name, not by issuer: training taken elsewhere still
+        // counts here, which is the whole point of a portable badge.
+        .filter((c) => c.name === module.name)
+        .map((c) => {
+          const worker = workerOf(c.workerId);
+          return {
+            workerId: c.workerId,
+            workerName: worker?.fullName ?? 'Unknown worker',
+            avatarUrl: worker?.avatarUrl,
+            earnedAt: c.earnedAt,
+            clearsUntil: c.clearsUntil,
+            minutes: c.minutes,
+            viaIssuer: c.issuerName && c.issuerName !== company ? c.issuerName : undefined,
+          };
+        })
+        .sort((a, b) => b.earnedAt.localeCompare(a.earnedAt)),
+    }));
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

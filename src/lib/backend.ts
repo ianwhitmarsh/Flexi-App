@@ -13,6 +13,7 @@ import type {
   Booking,
   Business,
   Credential,
+  EmployerTrainingModule,
   InterestedWorker,
   Match,
   Message,
@@ -152,6 +153,14 @@ export interface Backend {
    * clearance on the one already held. See BIG-94.
    */
   completeModule(moduleId: string, minutes: number): Promise<Credential>;
+
+  /**
+   * The current employer's modules and who has passed each one.
+   *
+   * Portable by design: a worker who took the same training elsewhere is
+   * listed, marked with where they earned it. See `TrainingCompletion`.
+   */
+  listEmployerTraining(): Promise<EmployerTrainingModule[]>;
 
   /**
    * Shifts this worker has already worked, newest first. Separate from

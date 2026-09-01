@@ -88,6 +88,7 @@ function AuthGate() {
       <Stack.Screen name="worker/[id]" />
       <Stack.Screen name="training/index" />
       <Stack.Screen name="training/[id]" />
+      <Stack.Screen name="employer/training" />
       <Stack.Screen name="legal/index" />
       <Stack.Screen name="legal/[doc]" />
     </Stack>

@@ -21,6 +21,7 @@ import type {
   Account,
   Booking,
   Business,
+  EmployerTrainingModule,
   Credential,
   InterestedWorker,
   Match,
@@ -737,6 +738,10 @@ export class SupabaseBackend implements Backend {
 
   async completeModule(): Promise<Credential> {
     throw new Error('Training is not available on the live backend yet.');
+  }
+
+  async listEmployerTraining(): Promise<EmployerTrainingModule[]> {
+    return [];
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

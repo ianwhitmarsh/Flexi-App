@@ -225,6 +225,21 @@ export default function Profile() {
             </Card>
           )}
 
+          {!isWorker && business && (
+            <Card style={styles.card}>
+              <Pressable onPress={() => router.push('/employer/training')} style={styles.trainingLink}>
+                <View style={styles.trainingIcon}>
+                  <Ionicons name="school" size={17} color={palette.primaryDeep} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.trainingTitle}>Training</Text>
+                  <Text style={styles.trainingSub}>Your modules, and who&apos;s cleared to clock in</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={17} color={palette.primary} />
+              </Pressable>
+            </Card>
+          )}
+
           <Button title="Edit profile" variant="secondary" icon="create-outline" onPress={() => setEditing(true)} />
           {!isWorker && business && (
             <Button
@@ -304,6 +319,17 @@ const styles = StyleSheet.create({
   detailLabel: { fontSize: 14, color: palette.textMuted, fontWeight: '600', width: 90 },
   detailValue: { fontSize: 14.5, color: palette.text, fontWeight: '700', flex: 1 },
   bio: { fontSize: 14.5, color: palette.textMuted, lineHeight: 21 },
+  trainingLink: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  trainingIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: palette.tintPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trainingTitle: { fontSize: 14.5, fontWeight: '800', color: palette.primaryDeep },
+  trainingSub: { fontSize: 12.5, color: palette.textMuted, marginTop: 1 },
   chipTitle: { fontSize: 12, fontWeight: '800', color: palette.textFaint, textTransform: 'uppercase', letterSpacing: 0.5 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: { backgroundColor: palette.chipBg, paddingHorizontal: 11, paddingVertical: 6, borderRadius: radius.pill },
