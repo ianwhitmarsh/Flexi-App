@@ -9,33 +9,15 @@
  */
 
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Card } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
-import { summarise, type ClearanceState, type CredentialSummary, type CredentialView } from '@/lib/credentials';
+import { summarise, type CredentialSummary, type CredentialView } from '@/lib/credentials';
 import { useSession } from '@/lib/session';
-import type { CredentialKind } from '@/lib/types';
-
-/** Icon and tint per subject, so the wall is scannable without reading it. */
-const KIND: Record<CredentialKind, { icon: keyof typeof Ionicons.glyphMap; tint: string; wash: string }> = {
-  safety: { icon: 'school', tint: palette.pulseTint, wash: palette.tintPrimary },
-  allergen: { icon: 'alert-circle', tint: palette.fluxTint, wash: 'rgba(139,92,246,0.18)' },
-  alcohol: { icon: 'wine', tint: palette.flareTint, wash: 'rgba(255,160,60,0.18)' },
-  foodHandler: { icon: 'shield-checkmark', tint: '#7CA0FF', wash: 'rgba(59,107,255,0.20)' },
-  equipment: { icon: 'cafe', tint: palette.pulseTint, wash: palette.tintPrimary },
-  service: { icon: 'restaurant', tint: palette.fluxTint, wash: 'rgba(139,92,246,0.18)' },
-};
-
-/** The dot under each tile. This is the *clearance*, never the badge. */
-const DOT: Record<ClearanceState, string> = {
-  permanent: palette.like,
-  current: palette.like,
-  expiring: palette.flare,
-  lapsed: palette.pass,
-};
+import { DOT, KIND } from './trainingVisuals';
 
 /** Split into fixed rows of three so the grid never depends on percentage widths. */
 function rowsOf3<T>(items: T[]): (T | null)[][] {
@@ -59,6 +41,28 @@ function attentionCopy(c: CredentialView): { title: string; body: string } {
     title: `${c.name} lapses in ${c.daysLeft} days`,
     body: 'The badge is yours permanently. Clearance is what expires, and for state-issued cards that date is set by the state, not by us. Renewing is short and paid.',
   };
+}
+
+/**
+ * The way out of the wall and into the catalogue.
+ *
+ * Leads with the pay rather than the learning, because that is the part
+ * workers do not expect: training on Flexi is working time, not homework.
+ */
+function GetPaidToTrain() {
+  const router = useRouter();
+  return (
+    <Pressable onPress={() => router.push('/training')} style={styles.cta}>
+      <View style={styles.ctaIcon}>
+        <Ionicons name="cash" size={17} color={palette.primaryDeep} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.ctaTitle}>Get paid to train</Text>
+        <Text style={styles.ctaSub}>Find the modules that open up more shifts</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={17} color={palette.primary} />
+    </Pressable>
+  );
 }
 
 export function CredentialWall() {
@@ -104,6 +108,7 @@ export function CredentialWall() {
           Modules you finish show up here as badges. They&apos;re yours for good, they follow you
           between employers, and the time you spend on them is paid.
         </Text>
+        <GetPaidToTrain />
       </Card>
     );
   }
@@ -163,6 +168,8 @@ export function CredentialWall() {
           expire — we&apos;ll tell you a month before it does.
         </Text>
       )}
+
+      <GetPaidToTrain />
     </Card>
   );
 }
@@ -204,4 +211,23 @@ const styles = StyleSheet.create({
   noticeTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   noticeTitle: { fontSize: 13.5, fontWeight: '800', flex: 1 },
   noticeBody: { fontSize: 12.5, color: palette.textFaint, lineHeight: 18 },
+  cta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 2,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+  },
+  ctaIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: palette.tintPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctaTitle: { fontSize: 14.5, fontWeight: '800', color: palette.primaryDeep },
+  ctaSub: { fontSize: 12.5, color: palette.textMuted, marginTop: 1 },
 });

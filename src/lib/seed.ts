@@ -10,7 +10,7 @@
  * first paint needs network — open the app once before demoing offline.
  */
 
-import type { Business, Credential, Shift, WorkerProfile } from './types';
+import type { Business, Credential, Shift, TrainingModule, WorkerProfile } from './types';
 
 /** Austin's zone. Every seeded shift's wall-clock time is local to it. */
 const TZ = 'America/Chicago';
@@ -918,5 +918,124 @@ export const SEED_CREDENTIALS: Credential[] = [
     earnedAt: ago(220),
     clearsUntil: soon(510),
     minutes: 0,
+  },
+];
+
+/**
+ * The training catalogue.
+ *
+ * Names match `SEED_CREDENTIALS` exactly — that is how the app tells which of
+ * these a worker has already earned. State-issued cards carry no `issuerName`
+ * because they belong to the worker, not to whoever paid for the course.
+ *
+ * `employerCount` is what makes this a catalogue rather than a reading list:
+ * the question a worker is actually asking is "does this get me more work".
+ */
+export const SEED_MODULES: TrainingModule[] = [
+  {
+    id: 'mod_kitchen_safety',
+    name: 'Kitchen Safety Basics',
+    kind: 'safety',
+    issuerName: 'El Corazón Cocina',
+    summary: 'Holding temperatures, the danger zone, knife and burn safety, and how a line closes down clean.',
+    minutes: 14,
+    sections: 5,
+    questions: 10,
+    unlocksRoles: ['Line Cook', 'Prep Cook'],
+    employerCount: 4,
+  },
+  {
+    id: 'mod_allergen',
+    name: 'Allergen Handling',
+    kind: 'allergen',
+    issuerName: 'El Corazón Cocina',
+    summary: 'The nine major allergens, avoiding cross-contact, and what to do when a table asks.',
+    minutes: 10,
+    sections: 3,
+    questions: 6,
+    unlocksRoles: ['Line Cook', 'Server'],
+    employerCount: 3,
+  },
+  {
+    id: 'mod_food_handler',
+    name: 'Texas Food Handler',
+    kind: 'foodHandler',
+    summary: "The state card every food job asks for. Yours to keep and take anywhere — it isn't tied to an employer.",
+    minutes: 60,
+    sections: 8,
+    questions: 25,
+    unlocksRoles: ['Line Cook', 'Prep Cook', 'Server', 'Barista'],
+    employerCount: 6,
+  },
+  {
+    id: 'mod_tabc',
+    name: 'TABC Alcohol Seller-Server',
+    kind: 'alcohol',
+    summary: 'Texas certification for anyone pouring or selling alcohol. Checking ID, refusing service, and your own liability.',
+    minutes: 120,
+    sections: 10,
+    questions: 30,
+    unlocksRoles: ['Bartender', 'Barback', 'Server'],
+    employerCount: 4,
+  },
+  {
+    id: 'mod_espresso',
+    name: 'Espresso Bar Standards',
+    kind: 'equipment',
+    issuerName: 'Lone Star Coffee Co.',
+    summary: 'Dialling in a grinder, milk texture, and keeping a queue moving without dropping quality.',
+    minutes: 22,
+    sections: 6,
+    questions: 8,
+    unlocksRoles: ['Barista'],
+    employerCount: 2,
+  },
+  {
+    id: 'mod_banquet',
+    name: 'Banquet Service',
+    kind: 'service',
+    issuerName: 'The Ardent Hotel',
+    summary: 'Plated service at volume, floor plans and table numbering, and how a room resets between courses.',
+    minutes: 18,
+    sections: 4,
+    questions: 8,
+    unlocksRoles: ['Server', 'Banquet Server'],
+    employerCount: 2,
+  },
+  {
+    id: 'mod_dock',
+    name: 'Pallet Jack & Dock Safety',
+    kind: 'equipment',
+    issuerName: 'Colorado River Fulfillment',
+    summary: 'Manual and electric pallet jacks, load limits, dock plates, and working around a live trailer.',
+    minutes: 25,
+    sections: 6,
+    questions: 12,
+    unlocksRoles: ['Warehouse Associate', 'Picker/Packer'],
+    employerCount: 2,
+  },
+  {
+    id: 'mod_cash',
+    name: 'Cash Handling & Close',
+    kind: 'service',
+    issuerName: 'Barton Springs Market',
+    summary: 'Opening a till, counting down, card disputes, and what to do when the drawer is short.',
+    minutes: 16,
+    sections: 4,
+    questions: 8,
+    unlocksRoles: ['Cashier', 'Shift Lead'],
+    employerCount: 3,
+  },
+  {
+    id: 'mod_event_setup',
+    name: 'Event Setup & Teardown',
+    kind: 'service',
+    issuerName: 'Congress Events Co.',
+    summary: 'Staging from a floor plan, safe lifting in pairs, rigging basics, and striking a room on the clock.',
+    minutes: 20,
+    sections: 5,
+    questions: 10,
+    unlocksRoles: ['Event Crew', 'Banquet Server'],
+    employerCount: 2,
   },
 ];

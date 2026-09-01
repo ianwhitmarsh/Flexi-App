@@ -82,6 +82,30 @@ export interface Credential {
   minutes: number;
 }
 
+/**
+ * A training module a worker can take.
+ *
+ * Distinct from `Credential`, which is the record of having taken one. This is
+ * the offer: what it covers, how long it takes, and — the part that decides
+ * whether anyone bothers — what work it opens up. See BIG-93 and BIG-94.
+ */
+export interface TrainingModule {
+  id: string;
+  name: string;
+  kind: CredentialKind;
+  /** Employer whose module this is. Absent for a state-issued card. */
+  issuerName?: string;
+  summary: string;
+  /** Paid minutes it typically takes, start to pass. */
+  minutes: number;
+  sections: number;
+  questions: number;
+  /** Roles this opens up, in the worker's own words. */
+  unlocksRoles: string[];
+  /** How many employers in the worker's city ask for it. */
+  employerCount: number;
+}
+
 export type AiTone = 'casual' | 'professional' | 'warm';
 
 export interface AiFaq {

@@ -33,6 +33,7 @@ import type {
   Shift,
   SwipeDirection,
   SwipeResult,
+  TrainingModule,
   WorkerProfile,
 } from './types';
 
@@ -721,6 +722,11 @@ export class SupabaseBackend implements Backend {
    * would be a false record of training.
    */
   async listMyCredentials(): Promise<Credential[]> {
+    return [];
+  }
+
+  /** Empty until the modules table lands, for the same reason as above. */
+  async listTrainingCatalog(): Promise<TrainingModule[]> {
     return [];
   }
 

@@ -22,6 +22,7 @@ import {
   SEED_BUSINESSES,
   SEED_CONVERSATIONS,
   SEED_CREDENTIALS,
+  SEED_MODULES,
   SEED_PAST_SHIFTS,
   SEED_HISTORY_BOOKINGS,
   SEED_HISTORY_SHIFTS,
@@ -51,6 +52,7 @@ import type {
   Shift,
   SwipeDirection,
   SwipeResult,
+  TrainingModule,
   WorkerProfile,
 } from './types';
 import { shiftHours } from './earnings';
@@ -908,6 +910,10 @@ export class MockBackend implements Backend {
     await this.load();
     const meId = this.me().userId;
     return this.data.credentials.filter((c) => c.workerId === meId);
+  }
+
+  async listTrainingCatalog(): Promise<TrainingModule[]> {
+    return SEED_MODULES.map((m) => ({ ...m }));
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

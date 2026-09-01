@@ -25,6 +25,7 @@ import type {
   Shift,
   SwipeDirection,
   SwipeResult,
+  TrainingModule,
   WorkerProfile,
 } from './types';
 
@@ -126,6 +127,14 @@ export interface Backend {
    * BIG-94.
    */
   listMyCredentials(): Promise<Credential[]>;
+
+  /**
+   * Every training module on offer, earned or not. The caller decides what to
+   * do with the ones already held — the catalogue does not hide them, because
+   * "you already have this" is useful information on a screen about what opens
+   * up more work.
+   */
+  listTrainingCatalog(): Promise<TrainingModule[]>;
 
   /**
    * Shifts this worker has already worked, newest first. Separate from
