@@ -27,6 +27,7 @@ import type {
   Match,
   Message,
   ModuleContent,
+  NewModuleInput,
   Offer,
   OfferBatch,
   ResumeFile,
@@ -742,6 +743,10 @@ export class SupabaseBackend implements Backend {
 
   async listEmployerTraining(): Promise<EmployerTrainingModule[]> {
     return [];
+  }
+
+  async adminCreateModule(): Promise<TrainingModule> {
+    throw new Error('Writing modules is not available on the live backend yet.');
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

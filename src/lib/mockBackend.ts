@@ -47,6 +47,7 @@ import type {
   Match,
   Message,
   ModuleContent,
+  NewModuleInput,
   Offer,
   OfferBatch,
   ResumeFile,
@@ -91,14 +92,16 @@ interface DB {
   offers: Offer[];
   bookings: Booking[];
   credentials: Credential[];
+  modules: TrainingModule[];
+  moduleContent: ModuleContent[];
   pushTokens: Record<string, string[]>;
 }
 
-// v3: adds training credentials to the seed (BIG-94). Bumping the key
-// reseeds rather than migrating — demo content is meant to be replaced
-// wholesale, and a migration that invented credentials for existing rows
-// would be inventing a record of training nobody did.
-export const DB_KEY = 'flexi.db.v3';
+// v4: training modules moved out of the seed constants and into the store,
+// so a module written in the back office persists like everything else.
+// Bumping the key reseeds rather than migrating — demo content is meant to be
+// replaced wholesale.
+export const DB_KEY = 'flexi.db.v4';
 export const SESSION_KEY = 'flexi.session.v1';
 
 /** Pre-rename keys. Read once on load, then removed. See `adoptLegacyKeys`. */
@@ -357,6 +360,8 @@ function seedDB(): DB {
     offers: [],
     bookings,
     credentials: SEED_CREDENTIALS.map((c) => ({ ...c })),
+    modules: SEED_MODULES.map((m) => ({ ...m })),
+    moduleContent: SEED_MODULE_CONTENT.map((c) => ({ ...c })),
     pushTokens: {},
   };
 }
@@ -916,17 +921,19 @@ export class MockBackend implements Backend {
   }
 
   async listTrainingCatalog(): Promise<TrainingModule[]> {
-    return SEED_MODULES.map((m) => ({ ...m }));
+    await this.load();
+    return this.data.modules.map((m) => ({ ...m }));
   }
 
   async getModuleContent(moduleId: string): Promise<ModuleContent | null> {
-    return SEED_MODULE_CONTENT.find((c) => c.moduleId === moduleId) ?? null;
+    await this.load();
+    return this.data.moduleContent.find((c) => c.moduleId === moduleId) ?? null;
   }
 
   async completeModule(moduleId: string, minutes: number): Promise<Credential> {
     await this.load();
     const meId = this.me().userId;
-    const module = SEED_MODULES.find((m) => m.id === moduleId);
+    const module = this.data.modules.find((m) => m.id === moduleId);
     if (!module) throw new Error('That module no longer exists.');
 
     const clearsUntil = module.clearanceMonths
@@ -972,7 +979,7 @@ export class MockBackend implements Backend {
     const workerOf = (workerId: string) =>
       Object.values(this.data.accounts).find((a) => a.userId === workerId)?.worker;
 
-    return SEED_MODULES.filter((m) => m.issuerName === company).map((module) => ({
+    return this.data.modules.filter((m) => m.issuerName === company).map((module) => ({
       module,
       completions: this.data.credentials
         // Matched by name, not by issuer: training taken elsewhere still
@@ -992,6 +999,42 @@ export class MockBackend implements Backend {
         })
         .sort((a, b) => b.earnedAt.localeCompare(a.earnedAt)),
     }));
+  }
+
+  /**
+   * Write a module from the back office.
+   *
+   * `sections` and `questions` on the catalogue entry are counted from the
+   * content rather than typed in, so a listing can never claim more than the
+   * module actually contains.
+   */
+  async adminCreateModule(input: NewModuleInput): Promise<TrainingModule> {
+    await this.load();
+    const id = `mod_${Date.now().toString(36)}`;
+    const module: TrainingModule = {
+      id,
+      name: input.name.trim(),
+      kind: input.kind,
+      issuerName: input.issuerName?.trim() || undefined,
+      summary: input.summary.trim(),
+      minutes: input.minutes,
+      sections: input.sections.length,
+      questions: input.questions.length,
+      unlocksRoles: input.unlocksRoles,
+      employerCount: input.employerCount,
+      clearanceMonths: input.clearanceMonths,
+    };
+    this.data.modules.push(module);
+    if (input.sections.length || input.questions.length) {
+      this.data.moduleContent.push({
+        moduleId: id,
+        passMark: input.passMark,
+        sections: input.sections.map((sec, i) => ({ ...sec, id: `${id}_s${i}` })),
+        questions: input.questions.map((q, i) => ({ ...q, id: `${id}_q${i}` })),
+      });
+    }
+    await this.persist();
+    return { ...module };
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

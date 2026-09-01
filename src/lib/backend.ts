@@ -17,6 +17,7 @@ import type {
   InterestedWorker,
   Match,
   Message,
+  NewModuleInput,
   ModuleContent,
   Offer,
   OfferBatch,
@@ -161,6 +162,12 @@ export interface Backend {
    * listed, marked with where they earned it. See `TrainingCompletion`.
    */
   listEmployerTraining(): Promise<EmployerTrainingModule[]>;
+
+  /**
+   * Publish a module from the back office. Cross-tenant like the rest of the
+   * admin surface — see `adminSnapshot` for why the live backend refuses.
+   */
+  adminCreateModule(input: NewModuleInput): Promise<TrainingModule>;
 
   /**
    * Shifts this worker has already worked, newest first. Separate from

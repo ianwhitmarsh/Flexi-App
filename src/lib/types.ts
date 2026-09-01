@@ -181,6 +181,28 @@ export interface EmployerTrainingModule {
   completions: TrainingCompletion[];
 }
 
+/**
+ * A module as written in the back office.
+ *
+ * The section and question *counts* are absent on purpose — they are derived
+ * from the content when the module is saved, so a catalogue listing can never
+ * advertise more than the module actually holds.
+ */
+export interface NewModuleInput {
+  name: string;
+  kind: CredentialKind;
+  /** The employer this belongs to. Absent for a state-issued card. */
+  issuerName?: string;
+  summary: string;
+  minutes: number;
+  clearanceMonths?: number;
+  unlocksRoles: string[];
+  employerCount: number;
+  passMark: number;
+  sections: Omit<ModuleSection, 'id'>[];
+  questions: Omit<QuizQuestion, 'id'>[];
+}
+
 export type AiTone = 'casual' | 'professional' | 'warm';
 
 export interface AiFaq {

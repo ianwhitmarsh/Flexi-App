@@ -26,13 +26,13 @@ import {
 import { Avatar, Card, Screen } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
 import { useSession } from '@/lib/session';
-import type { AdminSnapshot } from '@/lib/types';
+import type { AdminSnapshot, TrainingModule } from '@/lib/types';
 import { formatDate, formatRate, formatTimeRange } from '@/lib/util';
 
 const money = (cents: number) =>
   `$${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const SECTIONS = ['Overview', 'Workers', 'Employers', 'Shifts', 'Offers', 'Bookings', 'Messages'] as const;
+const SECTIONS = ['Overview', 'Workers', 'Employers', 'Shifts', 'Offers', 'Bookings', 'Messages', 'Training'] as const;
 type Section = (typeof SECTIONS)[number];
 
 const GOOD = new Set(['ready', 'completed', 'accepted', 'filled']);
@@ -63,13 +63,19 @@ export default function AdminDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [section, setSection] = useState<Section>('Overview');
+  const [modules, setModules] = useState<TrainingModule[]>([]);
   const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setData(await backend.adminSnapshot());
+      const [snapshot, catalog] = await Promise.all([
+        backend.adminSnapshot(),
+        backend.listTrainingCatalog(),
+      ]);
+      setData(snapshot);
+      setModules(catalog);
     } catch (e: any) {
       setError(e?.message ?? 'Could not load the dashboard.');
     } finally {
@@ -101,8 +107,9 @@ export default function AdminDashboard() {
       offers: data.offers.filter((o) => match(o.shiftTitle, o.companyName, o.workerName, o.status)),
       bookings: data.bookings.filter((b) => match(b.workerName, b.companyName, b.shiftTitle, b.status)),
       threads: data.threads.filter((t) => match(t.workerName, t.companyName, t.shiftTitle)),
+      modules: modules.filter((m) => match(m.name, m.issuerName, m.summary, m.unlocksRoles.join(' '))),
     };
-  }, [data, match]);
+  }, [data, match, modules]);
 
   if (loading) {
     return (
@@ -135,6 +142,7 @@ export default function AdminDashboard() {
     Offers: rows.offers.length,
     Bookings: rows.bookings.length,
     Messages: rows.threads.length,
+    Training: rows.modules.length,
   };
 
   return (
@@ -341,6 +349,36 @@ export default function AdminDashboard() {
             ))}
           </Table>
         )}
+        {section === 'Training' && (
+          <>
+            <Pressable
+              onPress={() => router.push('/admin/module/new')}
+              style={({ pressed }) => [styles.newModule, pressed && { opacity: 0.85 }]}
+            >
+              <Ionicons name="add-circle" size={18} color={palette.primaryDeep} />
+              <Text style={styles.newModuleText}>New module</Text>
+            </Pressable>
+            <Table
+              cols={[['Module', 1.8], ['Employer', 1.4], ['Opens up', 1.6], ['Length', 0.8], ['Sections', 0.7], ['Questions', 0.8], ['Clearance', 0.9]]}
+            >
+              {rows.modules.map((m) => (
+                <Row key={m.id}>
+                  <Cell flex={1.8}><Text style={styles.td} numberOfLines={1}>{m.name}</Text></Cell>
+                  <Cell flex={1.4}>
+                    <Text style={styles.tdMuted} numberOfLines={1}>{m.issuerName ?? 'State-issued'}</Text>
+                  </Cell>
+                  <Cell flex={1.6}>
+                    <Text style={styles.tdMuted} numberOfLines={1}>{m.unlocksRoles.join(', ')}</Text>
+                  </Cell>
+                  <Cell flex={0.8} num>{`${m.minutes} min`}</Cell>
+                  <Cell flex={0.7} num>{String(m.sections)}</Cell>
+                  <Cell flex={0.8} num>{String(m.questions)}</Cell>
+                  <Cell flex={0.9} num>{m.clearanceMonths ? `${m.clearanceMonths} mo` : 'never'}</Cell>
+                </Row>
+              ))}
+            </Table>
+          </>
+        )}
       </ScrollView>
     </Screen>
   );
@@ -491,6 +529,17 @@ const styles = StyleSheet.create({
   noWrap: { flexShrink: 0 },
   nameCell: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   tag: { fontSize: 10.5, color: palette.flux, fontWeight: '700', marginTop: 2 },
+  newModule: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: palette.tintPrimary,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: radius.pill,
+  },
+  newModuleText: { fontSize: 14, fontWeight: '800', color: palette.primaryDeep },
   empty: { padding: 20, fontSize: 13, color: palette.textFaint },
 
   pill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },

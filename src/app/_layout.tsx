@@ -85,6 +85,7 @@ function AuthGate() {
       <Stack.Screen name="shift/[id]/interested" />
       <Stack.Screen name="admin/index" />
       <Stack.Screen name="admin/[kind]/[id]" />
+      <Stack.Screen name="admin/module/new" />
       <Stack.Screen name="worker/[id]" />
       <Stack.Screen name="training/index" />
       <Stack.Screen name="training/[id]" />

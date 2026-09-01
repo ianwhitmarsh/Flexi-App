@@ -22,6 +22,9 @@ import { KIND } from '@/features/trainingVisuals';
 import { useSession } from '@/lib/session';
 import type { Credential, TrainingModule } from '@/lib/types';
 
+/** "1 section", "5 sections" — a catalogue that says "1 sections" reads as broken. */
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 /** Minutes as something a person would say out loud. */
 function duration(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
@@ -143,15 +146,16 @@ export default function TrainingCatalog() {
 
                     <View style={styles.metaRow}>
                       <Meta icon="time" text={`${duration(m.minutes)} · paid`} />
-                      <Meta icon="list" text={`${m.sections} sections`} />
-                      <Meta icon="help-circle" text={`${m.questions} questions`} />
+                      <Meta icon="list" text={plural(m.sections, 'section')} />
+                      <Meta icon="help-circle" text={plural(m.questions, 'question')} />
                     </View>
 
                     <View style={styles.unlock}>
                       <Ionicons name="lock-open" size={14} color={palette.likeDeep} />
                       <Text style={styles.unlockText}>
-                        {m.employerCount} {m.employerCount === 1 ? 'employer' : 'employers'} near you
-                        ask for this · {m.unlocksRoles.join(', ')}
+                        {plural(m.employerCount, 'employer')} near you{' '}
+                        {m.employerCount === 1 ? 'asks' : 'ask'} for this ·{' '}
+                        {m.unlocksRoles.join(', ')}
                       </Text>
                     </View>
                   </Card>
