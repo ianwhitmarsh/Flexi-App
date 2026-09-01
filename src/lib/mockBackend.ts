@@ -61,6 +61,7 @@ import type {
   WorkerProfile,
 } from './types';
 import { shiftHours } from './earnings';
+import { payoutFor, type Payout } from './payouts';
 import { hasShiftEnded, shiftEndsAt, shiftStartsAt, uid } from './util';
 
 interface StoredAccount {
@@ -1101,6 +1102,28 @@ export class MockBackend implements Backend {
   async adminAccessLog(): Promise<Impersonation[]> {
     await this.load();
     return this.data.impersonations.map((i) => ({ ...i }));
+  }
+
+  async adminPayouts(): Promise<Payout[]> {
+    await this.load();
+    const shiftById = new Map(this.data.shifts.map((s) => [s.id, s]));
+    const companyOf = (businessId: string) =>
+      this.data.accounts[businessId]?.business?.companyName ?? 'Unknown employer';
+
+    return this.data.bookings
+      .map((b) => {
+        const shift = shiftById.get(b.shiftId);
+        if (!shift) return null;
+        const worker = this.data.accounts[b.workerId]?.worker;
+        return payoutFor(
+          b,
+          shift,
+          { name: worker?.fullName ?? 'Unknown worker', payrollStatus: worker?.payrollStatus },
+          companyOf(b.businessId),
+        );
+      })
+      .filter((p): p is Payout => p !== null)
+      .sort((a, b) => b.date.localeCompare(a.date));
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

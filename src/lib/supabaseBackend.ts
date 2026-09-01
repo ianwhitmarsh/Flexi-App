@@ -9,6 +9,7 @@ import { decode as decodeBase64 } from 'base64-arraybuffer';
 import { MAX_OFFERS_PER_BATCH, type Backend } from './backend';
 import { RESUME_BUCKET } from './config';
 import { getPayroll } from './getPayroll';
+import type { Payout } from './payouts';
 import type { PayrollStatus } from './payroll';
 import { sendOfferPush } from './push';
 import { getSupabase } from './supabaseClient';
@@ -762,6 +763,10 @@ export class SupabaseBackend implements Backend {
 
   async adminAccessLog(): Promise<Impersonation[]> {
     return [];
+  }
+
+  async adminPayouts(): Promise<Payout[]> {
+    throw new Error('Payouts are not available on the live backend yet.');
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

@@ -4,6 +4,7 @@
  * Supabase credentials are configured.
  */
 
+import type { Payout } from './payouts';
 import type {
   AcceptOfferResult,
   AdminRecord,
@@ -184,6 +185,13 @@ export interface Backend {
 
   /** Every support session, newest first. Append-only. */
   adminAccessLog(): Promise<Impersonation[]>;
+
+  /**
+   * Every booking as money: what the employer is charged, what the worker
+   * receives, and what is left once employer-side costs are met. Cross-tenant,
+   * like the rest of the admin surface.
+   */
+  adminPayouts(): Promise<Payout[]>;
 
   /**
    * Shifts this worker has already worked, newest first. Separate from

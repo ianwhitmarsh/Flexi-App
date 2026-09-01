@@ -26,13 +26,20 @@ import {
 import { Avatar, Card, Screen } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
 import { useSession } from '@/lib/session';
+import {
+  EMPLOYER_BURDEN_RATE,
+  RATES,
+  totals as payoutTotals,
+  type Payout,
+  type PayoutStatus,
+} from '@/lib/payouts';
 import type { AdminSnapshot, Impersonation, TrainingModule } from '@/lib/types';
 import { formatDate, formatRate, formatTimeRange } from '@/lib/util';
 
 const money = (cents: number) =>
   `$${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const SECTIONS = ['Overview', 'Workers', 'Employers', 'Shifts', 'Offers', 'Bookings', 'Messages', 'Training', 'Access log'] as const;
+const SECTIONS = ['Overview', 'Workers', 'Employers', 'Shifts', 'Offers', 'Bookings', 'Messages', 'Training', 'Payouts', 'Access log'] as const;
 type Section = (typeof SECTIONS)[number];
 
 const GOOD = new Set(['ready', 'completed', 'accepted', 'filled']);
@@ -65,20 +72,23 @@ export default function AdminDashboard() {
   const [section, setSection] = useState<Section>('Overview');
   const [modules, setModules] = useState<TrainingModule[]>([]);
   const [access, setAccess] = useState<Impersonation[]>([]);
+  const [payouts, setPayouts] = useState<Payout[]>([]);
   const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [snapshot, catalog, log] = await Promise.all([
+      const [snapshot, catalog, log, money] = await Promise.all([
         backend.adminSnapshot(),
         backend.listTrainingCatalog(),
         backend.adminAccessLog(),
+        backend.adminPayouts(),
       ]);
       setData(snapshot);
       setModules(catalog);
       setAccess(log);
+      setPayouts(money);
     } catch (e: any) {
       setError(e?.message ?? 'Could not load the dashboard.');
     } finally {
@@ -112,8 +122,9 @@ export default function AdminDashboard() {
       threads: data.threads.filter((t) => match(t.workerName, t.companyName, t.shiftTitle)),
       modules: modules.filter((m) => match(m.name, m.issuerName, m.summary, m.unlocksRoles.join(' '))),
       access: access.filter((a) => match(a.userLabel, a.reason, a.role)),
+      payouts: payouts.filter((p) => match(p.workerName, p.companyName, p.shiftTitle, p.status)),
     };
-  }, [data, match, modules, access]);
+  }, [data, match, modules, access, payouts]);
 
   if (loading) {
     return (
@@ -138,6 +149,7 @@ export default function AdminDashboard() {
   }
 
   const t = data.totals;
+  const money$ = payoutTotals(rows.payouts);
   const counts: Record<Section, number> = {
     Overview: 0,
     Workers: rows.workers.length,
@@ -147,6 +159,7 @@ export default function AdminDashboard() {
     Bookings: rows.bookings.length,
     Messages: rows.threads.length,
     Training: rows.modules.length,
+    Payouts: rows.payouts.length,
     'Access log': rows.access.length,
   };
 
@@ -203,22 +216,62 @@ export default function AdminDashboard() {
 
         {section === 'Overview' && (
           <>
-            <View style={styles.kpiRow}>
-              <Kpi label="Gross paid" value={money(t.grossPaidCents)} tone="good" />
-              <Kpi label="Awaiting approval" value={money(t.pendingApprovalCents)} tone="warn" />
-              <Kpi label="Booked value" value={money(t.bookedValueCents)} />
+            <Group title="Money" note="Estimated. Real withholding is computed by the payroll provider.">
+              <Kpi label="Employers charged" value={money(money$.employerChargeCents)} />
+              <Kpi label="Wages" value={money(money$.grossCents)} sub="before withholding" />
+              <Kpi
+                label="Employer burden"
+                value={money(money$.employerBurdenCents)}
+                sub={`${(EMPLOYER_BURDEN_RATE * 100).toFixed(1)}% of wages`}
+                tone="warn"
+              />
+              <Kpi
+                label="Flexi margin"
+                value={money(money$.marginCents)}
+                sub={`${(money$.marginRate * 100).toFixed(1)}% of charge`}
+                tone={money$.marginCents >= 0 ? 'good' : 'bad'}
+              />
+            </Group>
+
+            <Group title="Marketplace">
               <Kpi label="Workers" value={`${t.payrollReady}/${t.workers}`} sub="payroll ready" />
               <Kpi label="Employers" value={String(t.businesses)} />
-              <Kpi label="Shifts" value={String(t.shiftsPosted)} sub={`${t.shiftsOpen} open · ${t.shiftsFilled} filled · ${t.shiftsClosed} closed`} />
+              <Kpi
+                label="Shifts"
+                value={String(t.shiftsPosted)}
+                sub={`${t.shiftsOpen} open · ${t.shiftsFilled} filled · ${t.shiftsClosed} closed`}
+              />
+              <Kpi label="Bookings" value={String(t.bookings)} sub={`${money$.count} payouts`} />
+            </Group>
+
+            <Group title="Activity">
               <Kpi label="Interest" value={String(t.interestSignals)} sub="right-swipes" />
               <Kpi label="Offers" value={`${t.offersAccepted}/${t.offersSent}`} sub="accepted / sent" />
-              <Kpi label="Bookings" value={String(t.bookings)} />
               <Kpi label="Conversations" value={String(t.threads)} sub={`${t.messages} messages`} />
-            </View>
-            <Text style={styles.footnote}>
-              Every figure is gross wages before withholding. Flexi is the W-2 employer of record,
-              so taxes, employer burden and markup are not represented here yet.
-            </Text>
+              <Kpi label="Modules" value={String(modules.length)} sub="published" />
+            </Group>
+
+            <Group title="Needs attention">
+              <Kpi
+                label="Awaiting approval"
+                value={money(t.pendingApprovalCents)}
+                sub="worked, unapproved"
+                tone="warn"
+              />
+              <Kpi
+                label="Blocked payouts"
+                value={String(money$.blockedCount)}
+                sub="worker not payroll ready"
+                tone={money$.blockedCount > 0 ? 'bad' : undefined}
+              />
+              <Kpi
+                label="Support sessions open"
+                value={String(access.filter((a) => !a.endedAt).length)}
+                sub="never closed"
+                tone={access.some((a) => !a.endedAt) ? 'warn' : undefined}
+              />
+              <Kpi label="In escrow" value={money(money$.heldCents)} sub="shift not worked yet" />
+            </Group>
           </>
         )}
 
@@ -384,6 +437,50 @@ export default function AdminDashboard() {
             </Table>
           </>
         )}
+        {section === 'Payouts' && (
+          <>
+            <View style={styles.flowRow}>
+              <Flow label="Employer charged" value={money(money$.employerChargeCents)} />
+              <FlowArrow />
+              <Flow label="To the worker" value={money(money$.grossCents - money$.employeeTaxCents)} tone="good" />
+              <FlowArrow />
+              <Flow label="Withheld" value={money(money$.employeeTaxCents)} />
+              <FlowArrow />
+              <Flow label="Employer burden" value={money(money$.employerBurdenCents)} tone="warn" />
+              <FlowArrow />
+              <Flow label="Processing" value={money(money$.processingCents)} />
+              <FlowArrow />
+              <Flow label="Flexi keeps" value={money(money$.marginCents)} tone={money$.marginCents >= 0 ? 'good' : 'bad'} />
+            </View>
+
+            <Text style={styles.footnote}>
+              Markup is {(RATES.markup * 100).toFixed(0)}% of wages, and employer burden is{' '}
+              {(EMPLOYER_BURDEN_RATE * 100).toFixed(1)}% — so the margin left is{' '}
+              {(money$.marginRate * 100).toFixed(1)}% of what an employer pays, not{' '}
+              {(RATES.markup * 100).toFixed(0)}%. Every rate here is an estimate for operating the
+              business; what a worker is actually paid is computed by the payroll provider.
+            </Text>
+
+            <Table
+              cols={[['Worker', 1.5], ['Shift', 1.7], ['Employer', 1.3], ['Date', 0.9], ['Status', 1], ['Gross', 0.9], ['Net', 0.9], ['Charged', 0.9], ['Margin', 0.9]]}
+            >
+              {rows.payouts.map((p) => (
+                <Row key={p.bookingId} onPress={() => router.push(`/admin/worker/${p.workerId}`)}>
+                  <Cell flex={1.5}><Text style={styles.td} numberOfLines={1}>{p.workerName}</Text></Cell>
+                  <Cell flex={1.7}><Text style={styles.tdMuted} numberOfLines={1}>{p.shiftTitle}</Text></Cell>
+                  <Cell flex={1.3}><Text style={styles.tdMuted} numberOfLines={1}>{p.companyName}</Text></Cell>
+                  <Cell flex={0.9}><Text style={styles.tdMuted}>{formatDate(p.date)}</Text></Cell>
+                  <Cell flex={1}><PayoutPill status={p.status} /></Cell>
+                  <Cell flex={0.9} num>{money(p.grossCents)}</Cell>
+                  <Cell flex={0.9} num>{money(p.netCents)}</Cell>
+                  <Cell flex={0.9} num>{money(p.employerChargeCents)}</Cell>
+                  <Cell flex={0.9} num>{money(p.marginCents)}</Cell>
+                </Row>
+              ))}
+            </Table>
+          </>
+        )}
+
         {section === 'Access log' && (
           <>
             <Text style={styles.hint}>
@@ -416,7 +513,67 @@ export default function AdminDashboard() {
   );
 }
 
-function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'good' | 'warn' }) {
+/**
+ * A labelled band of KPIs.
+ *
+ * The overview used to be one ragged wrap of ten cards, which made every
+ * number look equally important and none of them findable. Grouping is the
+ * whole fix: money, marketplace, activity, and the things somebody has to go
+ * and deal with.
+ */
+function Group({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <View style={styles.group}>
+      <View style={styles.groupHead}>
+        <Text style={styles.groupTitle}>{title}</Text>
+        {note ? <Text style={styles.groupNote}>{note}</Text> : null}
+      </View>
+      <View style={styles.kpiRow}>{children}</View>
+    </View>
+  );
+}
+
+const PAYOUT_PILL: Record<PayoutStatus, { label: string; bg: string; fg: string }> = {
+  held: { label: 'in escrow', bg: palette.chipBg, fg: palette.textSecondary },
+  pending_approval: { label: 'to approve', bg: 'rgba(255,160,60,0.16)', fg: palette.flareTint },
+  paid: { label: 'paid', bg: palette.tintLike, fg: palette.likeDeep },
+  blocked: { label: 'blocked', bg: 'rgba(241,65,78,0.14)', fg: palette.passDeep },
+};
+
+function PayoutPill({ status }: { status: PayoutStatus }) {
+  const s = PAYOUT_PILL[status];
+  return (
+    <View style={[styles.pill, { backgroundColor: s.bg }]}>
+      <Text style={[styles.pillText, { color: s.fg }]} numberOfLines={1}>
+        {s.label}
+      </Text>
+    </View>
+  );
+}
+
+function Flow({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'warn' | 'bad' }) {
+  return (
+    <Card style={styles.flow}>
+      <Text style={styles.kpiLabel}>{label}</Text>
+      <Text
+        style={[
+          styles.flowValue,
+          tone === 'good' && { color: palette.likeDeep },
+          tone === 'warn' && { color: palette.flareTint },
+          tone === 'bad' && { color: palette.passDeep },
+        ]}
+      >
+        {value}
+      </Text>
+    </Card>
+  );
+}
+
+function FlowArrow() {
+  return <Ionicons name="chevron-forward" size={16} color={palette.textFaint} />;
+}
+
+function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'good' | 'warn' | 'bad' }) {
   return (
     <Card style={styles.kpi}>
       <Text style={styles.kpiLabel}>{label}</Text>
@@ -425,6 +582,7 @@ function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: 
           styles.kpiValue,
           tone === 'good' && { color: palette.likeDeep },
           tone === 'warn' && { color: palette.flareTint },
+          tone === 'bad' && { color: palette.passDeep },
         ]}
       >
         {value}
@@ -533,8 +691,21 @@ const styles = StyleSheet.create({
     color: palette.text,
   },
 
+  group: { gap: 8 },
+  groupHead: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginLeft: 2 },
+  groupTitle: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: palette.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.7,
+  },
+  groupNote: { flex: 1, fontSize: 11.5, color: palette.textFaint },
   kpiRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  kpi: { minWidth: 150, flexGrow: 1, flexBasis: 150, gap: 3, paddingVertical: 14 },
+  flowRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  flow: { flexGrow: 1, flexBasis: 130, gap: 4, paddingVertical: 14 },
+  flowValue: { fontSize: 17, fontWeight: '900', color: palette.text },
+  kpi: { minWidth: 170, flexGrow: 1, flexBasis: 0, gap: 3, paddingVertical: 14 },
   kpiLabel: { fontSize: 11, color: palette.textMuted, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
   kpiValue: { fontSize: 20, fontWeight: '900', color: palette.text },
   kpiSub: { fontSize: 11, color: palette.textFaint },
