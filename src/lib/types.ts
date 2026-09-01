@@ -203,6 +203,27 @@ export interface NewModuleInput {
   questions: Omit<QuizQuestion, 'id'>[];
 }
 
+/**
+ * A record that Flexi staff opened someone's account.
+ *
+ * Support needs to see what a user sees — every marketplace has this. What it
+ * must never be is invisible: acting as a worker means touching timesheets and
+ * payroll data, and Flexi is their W-2 employer of record, so "who changed this
+ * and when" has to survive the session. Rows are append-only; ending a session
+ * stamps `endedAt` rather than deleting anything.
+ */
+export interface Impersonation {
+  id: string;
+  /** Whose account was opened. */
+  userId: string;
+  userLabel: string;
+  role: Role;
+  startedAt: string;
+  endedAt?: string;
+  /** Why support opened it. Free text, and required by the UI. */
+  reason: string;
+}
+
 export type AiTone = 'casual' | 'professional' | 'warm';
 
 export interface AiFaq {

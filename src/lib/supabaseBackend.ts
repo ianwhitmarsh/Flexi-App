@@ -23,6 +23,7 @@ import type {
   Business,
   EmployerTrainingModule,
   Credential,
+  Impersonation,
   InterestedWorker,
   Match,
   Message,
@@ -747,6 +748,20 @@ export class SupabaseBackend implements Backend {
 
   async adminCreateModule(): Promise<TrainingModule> {
     throw new Error('Writing modules is not available on the live backend yet.');
+  }
+
+  async adminActAs(): Promise<Impersonation> {
+    throw new Error('Support access is not available on the live backend yet.');
+  }
+
+  async adminStopActingAs(): Promise<void> {}
+
+  async getActingAs(): Promise<Impersonation | null> {
+    return null;
+  }
+
+  async adminAccessLog(): Promise<Impersonation[]> {
+    return [];
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

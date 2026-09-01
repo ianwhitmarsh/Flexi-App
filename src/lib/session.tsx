@@ -13,7 +13,7 @@ import {
 import type { Backend } from './backend';
 import { getBackend } from './getBackend';
 import { getPushToken } from './push';
-import type { Account } from './types';
+import type { Account, Impersonation } from './types';
 
 interface SessionValue {
   backend: Backend;
@@ -24,6 +24,10 @@ interface SessionValue {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Set while Flexi support is inside someone's account. */
+  actingAs: Impersonation | null;
+  /** Hand the app back to whoever was signed in before support opened it. */
+  stopActingAs: () => Promise<void>;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -32,18 +36,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const backend = useMemo(() => getBackend(), []);
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(true);
+  const [actingAs, setActingAs] = useState<Impersonation | null>(null);
 
   const refresh = useCallback(async () => {
-    const acc = await backend.getAccount();
+    const [acc, acting] = await Promise.all([backend.getAccount(), backend.getActingAs()]);
     setAccount(acc);
+    setActingAs(acting);
   }, [backend]);
+
+  const stopActingAs = useCallback(async () => {
+    await backend.adminStopActingAs();
+    await refresh();
+  }, [backend, refresh]);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const acc = await backend.getAccount();
-        if (active) setAccount(acc);
+        const [acc, acting] = await Promise.all([backend.getAccount(), backend.getActingAs()]);
+        if (!active) return;
+        setAccount(acc);
+        setActingAs(acting);
       } finally {
         if (active) setLoading(false);
       }
@@ -94,8 +107,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [backend]);
 
   const value = useMemo<SessionValue>(
-    () => ({ backend, account, loading, isLive: backend.isLive, refresh, signIn, signUp, signOut }),
-    [backend, account, loading, refresh, signIn, signUp, signOut],
+    () => ({
+      backend,
+      account,
+      loading,
+      isLive: backend.isLive,
+      refresh,
+      signIn,
+      signUp,
+      signOut,
+      actingAs,
+      stopActingAs,
+    }),
+    [backend, account, loading, refresh, signIn, signUp, signOut, actingAs, stopActingAs],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

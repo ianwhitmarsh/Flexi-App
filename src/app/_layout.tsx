@@ -6,6 +6,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AlertHost } from '@/components/AlertHost';
+import { SupportBanner } from '@/components/SupportBanner';
+import { AdminGate } from '@/features/AdminGate';
 import { palette } from '@/constants/theme';
 import { SessionProvider, useSession } from '@/lib/session';
 import type { Account } from '@/lib/types';
@@ -75,7 +77,7 @@ function AuthGate() {
     );
   }
 
-  return (
+  const stack = (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg } }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="(auth)" />
@@ -93,6 +95,16 @@ function AuthGate() {
       <Stack.Screen name="legal/index" />
       <Stack.Screen name="legal/[doc]" />
     </Stack>
+  );
+
+  // The back office writes modules and opens people's accounts, so it does not
+  // hang off an open route. `AdminGate` is a demo lock, not access control —
+  // read its header before relying on it.
+  return (
+    <>
+      <SupportBanner />
+      {segments[0] === 'admin' ? <AdminGate>{stack}</AdminGate> : stack}
+    </>
   );
 }
 

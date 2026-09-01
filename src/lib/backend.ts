@@ -14,6 +14,7 @@ import type {
   Business,
   Credential,
   EmployerTrainingModule,
+  Impersonation,
   InterestedWorker,
   Match,
   Message,
@@ -168,6 +169,21 @@ export interface Backend {
    * admin surface — see `adminSnapshot` for why the live backend refuses.
    */
   adminCreateModule(input: NewModuleInput): Promise<TrainingModule>;
+
+  /**
+   * Open someone's account as Flexi support, so staff can see exactly what the
+   * user sees. Records who was opened, when, and why, before switching.
+   */
+  adminActAs(userId: string, reason: string): Promise<Impersonation>;
+
+  /** Close a support session and hand the app back to whoever was signed in. */
+  adminStopActingAs(): Promise<void>;
+
+  /** The open support session, if this device is inside one. */
+  getActingAs(): Promise<Impersonation | null>;
+
+  /** Every support session, newest first. Append-only. */
+  adminAccessLog(): Promise<Impersonation[]>;
 
   /**
    * Shifts this worker has already worked, newest first. Separate from

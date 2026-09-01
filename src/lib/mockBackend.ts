@@ -43,6 +43,7 @@ import type {
   Business,
   Credential,
   EmployerTrainingModule,
+  Impersonation,
   InterestedWorker,
   Match,
   Message,
@@ -94,6 +95,7 @@ interface DB {
   credentials: Credential[];
   modules: TrainingModule[];
   moduleContent: ModuleContent[];
+  impersonations: Impersonation[];
   pushTokens: Record<string, string[]>;
 }
 
@@ -103,6 +105,12 @@ interface DB {
 // replaced wholesale.
 export const DB_KEY = 'flexi.db.v4';
 export const SESSION_KEY = 'flexi.session.v1';
+/**
+ * Who was signed in before support opened someone's account, plus the audit
+ * row for that session. Kept apart from `SESSION_KEY` so ending support access
+ * restores the real user rather than signing anybody out.
+ */
+export const ACTING_KEY = 'flexi.acting.v1';
 
 /** Pre-rename keys. Read once on load, then removed. See `adoptLegacyKeys`. */
 const LEGACY_DB_KEY = 'shiftmatch.db.v1';
@@ -362,6 +370,7 @@ function seedDB(): DB {
     credentials: SEED_CREDENTIALS.map((c) => ({ ...c })),
     modules: SEED_MODULES.map((m) => ({ ...m })),
     moduleContent: SEED_MODULE_CONTENT.map((c) => ({ ...c })),
+    impersonations: [],
     pushTokens: {},
   };
 }
@@ -1035,6 +1044,63 @@ export class MockBackend implements Backend {
     }
     await this.persist();
     return { ...module };
+  }
+
+  async adminActAs(userId: string, reason: string): Promise<Impersonation> {
+    await this.load();
+    const target = this.data.accounts[userId];
+    if (!target) throw new Error('No such account.');
+    if (!reason.trim()) throw new Error('Say why you need to open this account.');
+
+    const entry: Impersonation = {
+      id: `imp_${Date.now().toString(36)}`,
+      userId,
+      userLabel: target.worker?.fullName ?? target.business?.companyName ?? userId,
+      role: target.role!,
+      startedAt: new Date().toISOString(),
+      reason: reason.trim(),
+    };
+    this.data.impersonations.unshift(entry);
+    await this.persist();
+
+    // Written before the switch, so a session that is never closed cleanly
+    // still leaves a record that it was opened.
+    await AsyncStorage.setItem(
+      ACTING_KEY,
+      JSON.stringify({ auditId: entry.id, previousUserId: this.currentUserId }),
+    );
+    await this.setSession(userId);
+    return entry;
+  }
+
+  async adminStopActingAs(): Promise<void> {
+    await this.load();
+    const raw = await AsyncStorage.getItem(ACTING_KEY);
+    if (!raw) return;
+    const { auditId, previousUserId } = JSON.parse(raw) as {
+      auditId: string;
+      previousUserId: string | null;
+    };
+    const entry = this.data.impersonations.find((i) => i.id === auditId);
+    if (entry) {
+      entry.endedAt = new Date().toISOString();
+      await this.persist();
+    }
+    await AsyncStorage.removeItem(ACTING_KEY);
+    await this.setSession(previousUserId);
+  }
+
+  async getActingAs(): Promise<Impersonation | null> {
+    await this.load();
+    const raw = await AsyncStorage.getItem(ACTING_KEY);
+    if (!raw) return null;
+    const { auditId } = JSON.parse(raw) as { auditId: string };
+    return this.data.impersonations.find((i) => i.id === auditId) ?? null;
+  }
+
+  async adminAccessLog(): Promise<Impersonation[]> {
+    await this.load();
+    return this.data.impersonations.map((i) => ({ ...i }));
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

@@ -26,13 +26,13 @@ import {
 import { Avatar, Card, Screen } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
 import { useSession } from '@/lib/session';
-import type { AdminSnapshot, TrainingModule } from '@/lib/types';
+import type { AdminSnapshot, Impersonation, TrainingModule } from '@/lib/types';
 import { formatDate, formatRate, formatTimeRange } from '@/lib/util';
 
 const money = (cents: number) =>
   `$${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const SECTIONS = ['Overview', 'Workers', 'Employers', 'Shifts', 'Offers', 'Bookings', 'Messages', 'Training'] as const;
+const SECTIONS = ['Overview', 'Workers', 'Employers', 'Shifts', 'Offers', 'Bookings', 'Messages', 'Training', 'Access log'] as const;
 type Section = (typeof SECTIONS)[number];
 
 const GOOD = new Set(['ready', 'completed', 'accepted', 'filled']);
@@ -64,18 +64,21 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [section, setSection] = useState<Section>('Overview');
   const [modules, setModules] = useState<TrainingModule[]>([]);
+  const [access, setAccess] = useState<Impersonation[]>([]);
   const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [snapshot, catalog] = await Promise.all([
+      const [snapshot, catalog, log] = await Promise.all([
         backend.adminSnapshot(),
         backend.listTrainingCatalog(),
+        backend.adminAccessLog(),
       ]);
       setData(snapshot);
       setModules(catalog);
+      setAccess(log);
     } catch (e: any) {
       setError(e?.message ?? 'Could not load the dashboard.');
     } finally {
@@ -108,8 +111,9 @@ export default function AdminDashboard() {
       bookings: data.bookings.filter((b) => match(b.workerName, b.companyName, b.shiftTitle, b.status)),
       threads: data.threads.filter((t) => match(t.workerName, t.companyName, t.shiftTitle)),
       modules: modules.filter((m) => match(m.name, m.issuerName, m.summary, m.unlocksRoles.join(' '))),
+      access: access.filter((a) => match(a.userLabel, a.reason, a.role)),
     };
-  }, [data, match, modules]);
+  }, [data, match, modules, access]);
 
   if (loading) {
     return (
@@ -143,6 +147,7 @@ export default function AdminDashboard() {
     Bookings: rows.bookings.length,
     Messages: rows.threads.length,
     Training: rows.modules.length,
+    'Access log': rows.access.length,
   };
 
   return (
@@ -374,6 +379,33 @@ export default function AdminDashboard() {
                   <Cell flex={0.7} num>{String(m.sections)}</Cell>
                   <Cell flex={0.8} num>{String(m.questions)}</Cell>
                   <Cell flex={0.9} num>{m.clearanceMonths ? `${m.clearanceMonths} mo` : 'never'}</Cell>
+                </Row>
+              ))}
+            </Table>
+          </>
+        )}
+        {section === 'Access log' && (
+          <>
+            <Text style={styles.hint}>
+              Every time Flexi staff opened someone&apos;s account, and why. Append-only — a session
+              that was never closed shows as still open rather than disappearing.
+            </Text>
+            <Table cols={[['Account', 1.4], ['Role', 0.7], ['Opened', 1.2], ['Left', 1.2], ['Reason', 2.6]]}>
+              {rows.access.map((a) => (
+                <Row key={a.id} onPress={() => router.push(`/admin/${a.role === 'worker' ? 'worker' : 'business'}/${a.userId}`)}>
+                  <Cell flex={1.4}><Text style={styles.td} numberOfLines={1}>{a.userLabel}</Text></Cell>
+                  <Cell flex={0.7}><Pill value={a.role} /></Cell>
+                  <Cell flex={1.2}>
+                    <Text style={styles.tdMuted}>{new Date(a.startedAt).toLocaleString()}</Text>
+                  </Cell>
+                  <Cell flex={1.2}>
+                    {a.endedAt ? (
+                      <Text style={styles.tdMuted}>{new Date(a.endedAt).toLocaleString()}</Text>
+                    ) : (
+                      <Pill value="still open" />
+                    )}
+                  </Cell>
+                  <Cell flex={2.6}><Text style={styles.tdMuted} numberOfLines={1}>{a.reason}</Text></Cell>
                 </Row>
               ))}
             </Table>

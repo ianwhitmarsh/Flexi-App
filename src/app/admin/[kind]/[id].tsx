@@ -10,9 +10,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Avatar, Card, Screen } from '@/components/ui';
+import { showAlert } from '@/components/AlertHost';
+import { Avatar, Button, Card, Screen } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
 import { useSession } from '@/lib/session';
 import type { AdminEvent, AdminRecord, AdminRecordKind } from '@/lib/types';
@@ -38,10 +39,13 @@ const KINDS: AdminRecordKind[] = ['worker', 'business', 'shift'];
 export default function AdminRecordScreen() {
   const { kind, id } = useLocalSearchParams<{ kind: string; id: string }>();
   const router = useRouter();
-  const { backend } = useSession();
+  const { backend, refresh } = useSession();
   const [record, setRecord] = useState<AdminRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [openingAccount, setOpeningAccount] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -61,6 +65,24 @@ export default function AdminRecordScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  /**
+   * Support access is never one click. The reason is typed first and stored on
+   * the audit row, because "someone opened this account" is only useful to
+   * whoever reads the log later if it also says why.
+   */
+  const openAccount = async () => {
+    setBusy(true);
+    try {
+      await backend.adminActAs(id, reason);
+      await refresh();
+      router.replace('/(tabs)');
+    } catch (e: any) {
+      showAlert('Could not open that account', e?.message ?? 'Something went wrong.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Screen>
@@ -91,6 +113,57 @@ export default function AdminRecordScreen() {
                 <Text style={styles.kindText}>{record.kind}</Text>
               </View>
             </View>
+
+            {record.kind !== 'shift' && (
+              <Card style={styles.support}>
+                {!openingAccount ? (
+                  <Pressable onPress={() => setOpeningAccount(true)} style={styles.supportRow}>
+                    <Ionicons name="eye" size={17} color={palette.flareTint} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.supportTitle}>Open their account</Text>
+                      <Text style={styles.supportSub}>
+                        See exactly what they see, to help them from the inside
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={palette.textFaint} />
+                  </Pressable>
+                ) : (
+                  <>
+                    <Text style={styles.supportTitle}>Why are you opening this account?</Text>
+                    <Text style={styles.supportSub}>
+                      Recorded against your name in the access log, along with when you opened it
+                      and when you left. Anything you change here is a change to a real person&apos;s
+                      records.
+                    </Text>
+                    <TextInput
+                      value={reason}
+                      onChangeText={setReason}
+                      placeholder="Reported their timesheet is missing Tuesday's shift"
+                      placeholderTextColor={palette.textFaint}
+                      style={styles.reason}
+                    />
+                    <View style={styles.supportActions}>
+                      <Button
+                        title="Cancel"
+                        variant="secondary"
+                        onPress={() => {
+                          setOpeningAccount(false);
+                          setReason('');
+                        }}
+                        style={{ width: 120 }}
+                      />
+                      <Button
+                        title="Open account"
+                        onPress={openAccount}
+                        loading={busy}
+                        disabled={!reason.trim()}
+                        style={{ flex: 1 }}
+                      />
+                    </View>
+                  </>
+                )}
+              </Card>
+            )}
 
             <View style={styles.statRow}>
               {record.stats.map((s) => (
@@ -228,6 +301,21 @@ const styles = StyleSheet.create({
   eventBody: { flex: 1, paddingBottom: 16, gap: 2 },
   eventTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   eventSummary: { flex: 1, fontSize: 13.5, color: palette.text, fontWeight: '700' },
+  support: { gap: 10, borderColor: 'rgba(255,160,60,0.30)' },
+  supportRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  supportTitle: { fontSize: 14.5, fontWeight: '800', color: palette.text },
+  supportSub: { fontSize: 12.5, color: palette.textMuted, lineHeight: 18, marginTop: 2 },
+  reason: {
+    backgroundColor: palette.bg,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: palette.border,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: palette.text,
+  },
+  supportActions: { flexDirection: 'row', gap: 10 },
   eventAmount: { fontSize: 13.5, fontWeight: '900', color: palette.likeDeep },
   /**
    * Only `completed` is money that moved. Everything else carries the shift's
