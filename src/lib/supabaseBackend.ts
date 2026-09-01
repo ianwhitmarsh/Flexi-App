@@ -21,6 +21,7 @@ import type {
   Account,
   Booking,
   Business,
+  Credential,
   InterestedWorker,
   Match,
   Message,
@@ -710,6 +711,19 @@ export class SupabaseBackend implements Backend {
       shift: row.shifts ? toShift(row.shifts) : undefined,
     }));
   }
+  /**
+   * Empty until the credentials table lands.
+   *
+   * Deliberately empty rather than throwing: an account with no training
+   * recorded is a real, ordinary state, and the profile should render it
+   * calmly. Once BIG-94 ships the schema this reads from it. Do NOT fall back
+   * to the demo seed here — showing a live worker badges they never earned
+   * would be a false record of training.
+   */
+  async listMyCredentials(): Promise<Credential[]> {
+    return [];
+  }
+
   async listCompletedBookings(): Promise<Booking[]> {
     const id = await this.uid();
     const { data, error } = await this.sb

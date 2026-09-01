@@ -10,7 +10,7 @@
  * first paint needs network — open the app once before demoing offline.
  */
 
-import type { Business, Shift, WorkerProfile } from './types';
+import type { Business, Credential, Shift, WorkerProfile } from './types';
 
 /** Austin's zone. Every seeded shift's wall-clock time is local to it. */
 const TZ = 'America/Chicago';
@@ -799,4 +799,124 @@ export const SEED_CONVERSATIONS: { fromWorker: boolean; body: string }[][] = [
     { fromWorker: false, body: 'Black and whites for this one — do you have your own?' },
     { fromWorker: true, body: 'I do, pressed and ready.' },
   ],
+];
+
+/**
+ * Training credentials for the demo workers.
+ *
+ * Dates are relative so the wall never goes stale: Jordan's TABC is always
+ * three weeks from lapsing, which is the state worth showing — the badge lit,
+ * the clearance amber, and the point that one does not take the other with it.
+ *
+ * Food handler cards are state-issued rather than employer-authored, so they
+ * carry no `issuerName`; they travel with the worker between employers. See
+ * BIG-94.
+ */
+export const SEED_CREDENTIALS: Credential[] = [
+  {
+    id: 'cred_jordan_safety',
+    workerId: 'wk_jordan',
+    name: 'Kitchen Safety Basics',
+    kind: 'safety',
+    issuerName: 'El Corazón Cocina',
+    earnedAt: ago(21),
+    clearsUntil: soon(344),
+    minutes: 14,
+  },
+  {
+    id: 'cred_jordan_allergen',
+    workerId: 'wk_jordan',
+    name: 'Allergen Handling',
+    kind: 'allergen',
+    issuerName: 'El Corazón Cocina',
+    earnedAt: ago(21),
+    clearsUntil: soon(344),
+    minutes: 10,
+  },
+  {
+    id: 'cred_jordan_food',
+    workerId: 'wk_jordan',
+    name: 'Texas Food Handler',
+    kind: 'foodHandler',
+    earnedAt: ago(160),
+    clearsUntil: soon(570),
+    minutes: 0,
+  },
+  {
+    id: 'cred_jordan_tabc',
+    workerId: 'wk_jordan',
+    name: 'TABC Alcohol Seller-Server',
+    kind: 'alcohol',
+    earnedAt: ago(710),
+    clearsUntil: soon(21),
+    minutes: 0,
+  },
+  {
+    id: 'cred_jordan_espresso',
+    workerId: 'wk_jordan',
+    name: 'Espresso Bar Standards',
+    kind: 'equipment',
+    issuerName: 'Lone Star Coffee Co.',
+    earnedAt: ago(96),
+    minutes: 22,
+  },
+  {
+    id: 'cred_jordan_banquet',
+    workerId: 'wk_jordan',
+    name: 'Banquet Service',
+    kind: 'service',
+    issuerName: 'The Ardent Hotel',
+    earnedAt: ago(48),
+    clearsUntil: soon(317),
+    minutes: 18,
+  },
+
+  {
+    id: 'cred_mia_safety',
+    workerId: 'wk_mia',
+    name: 'Kitchen Safety Basics',
+    kind: 'safety',
+    issuerName: 'El Corazón Cocina',
+    earnedAt: ago(58),
+    clearsUntil: soon(307),
+    minutes: 21,
+  },
+  {
+    id: 'cred_mia_food',
+    workerId: 'wk_mia',
+    name: 'Texas Food Handler',
+    kind: 'foodHandler',
+    earnedAt: ago(300),
+    clearsUntil: soon(430),
+    minutes: 0,
+  },
+  {
+    id: 'cred_mia_espresso',
+    workerId: 'wk_mia',
+    name: 'Espresso Bar Standards',
+    kind: 'equipment',
+    issuerName: 'Lone Star Coffee Co.',
+    earnedAt: ago(140),
+    minutes: 22,
+  },
+
+  {
+    id: 'cred_devon_safety',
+    workerId: 'wk_devon',
+    name: 'Kitchen Safety Basics',
+    kind: 'safety',
+    issuerName: 'El Corazón Cocina',
+    earnedAt: ago(400),
+    clearsUntil: ago(35),
+    minutes: 16,
+  },
+  {
+    id: 'cred_devon_food',
+    workerId: 'wk_devon',
+    name: 'Texas Food Handler',
+    kind: 'foodHandler',
+    earnedAt: ago(220),
+    clearsUntil: soon(510),
+    minutes: 0,
+  },
 ];

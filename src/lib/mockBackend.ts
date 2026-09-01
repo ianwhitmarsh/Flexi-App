@@ -21,6 +21,7 @@ import {
   SEED_BOOKINGS,
   SEED_BUSINESSES,
   SEED_CONVERSATIONS,
+  SEED_CREDENTIALS,
   SEED_PAST_SHIFTS,
   SEED_HISTORY_BOOKINGS,
   SEED_HISTORY_SHIFTS,
@@ -38,6 +39,7 @@ import type {
   Account,
   Booking,
   Business,
+  Credential,
   InterestedWorker,
   Match,
   Message,
@@ -83,13 +85,15 @@ interface DB {
   offerBatches: OfferBatch[];
   offers: Offer[];
   bookings: Booking[];
+  credentials: Credential[];
   pushTokens: Record<string, string[]>;
 }
 
-// v2: reseeded for the Austin demo data set (launch-state cities, worker
-// photographs, deeper interest lists). Bumping the key reseeds rather than
-// migrating — demo content is meant to be replaced wholesale.
-export const DB_KEY = 'flexi.db.v2';
+// v3: adds training credentials to the seed (BIG-94). Bumping the key
+// reseeds rather than migrating — demo content is meant to be replaced
+// wholesale, and a migration that invented credentials for existing rows
+// would be inventing a record of training nobody did.
+export const DB_KEY = 'flexi.db.v3';
 export const SESSION_KEY = 'flexi.session.v1';
 
 /** Pre-rename keys. Read once on load, then removed. See `adoptLegacyKeys`. */
@@ -347,6 +351,7 @@ function seedDB(): DB {
     offerBatches: [],
     offers: [],
     bookings,
+    credentials: SEED_CREDENTIALS.map((c) => ({ ...c })),
     pushTokens: {},
   };
 }
@@ -899,6 +904,12 @@ export class MockBackend implements Backend {
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+  async listMyCredentials(): Promise<Credential[]> {
+    await this.load();
+    const meId = this.me().userId;
+    return this.data.credentials.filter((c) => c.workerId === meId);
+  }
+
   async listCompletedBookings(): Promise<Booking[]> {
     await this.load();
     const meId = this.me().userId;

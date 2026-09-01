@@ -142,7 +142,15 @@ export default function AdminRecordScreen() {
                             <View style={styles.eventTop}>
                               <Text style={styles.eventSummary}>{e.summary}</Text>
                               {e.amountCents ? (
-                                <Text style={styles.eventAmount}>{money(e.amountCents)}</Text>
+                                <Text
+                                  style={[
+                                    styles.eventAmount,
+                                    e.kind !== 'completed' && styles.eventAmountScheduled,
+                                  ]}
+                                >
+                                  {e.kind === 'completed' ? '' : 'scheduled '}
+                                  {money(e.amountCents)}
+                                </Text>
                               ) : null}
                             </View>
                             {e.detail ? (
@@ -221,6 +229,13 @@ const styles = StyleSheet.create({
   eventTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   eventSummary: { flex: 1, fontSize: 13.5, color: palette.text, fontWeight: '700' },
   eventAmount: { fontSize: 13.5, fontWeight: '900', color: palette.likeDeep },
+  /**
+   * Only `completed` is money that moved. Everything else carries the shift's
+   * gross as a *commitment* — the value pre-funded into escrow at booking —
+   * so it must not wear the same green as a payout, or a booking made an hour
+   * ago reads as earnings.
+   */
+  eventAmountScheduled: { fontWeight: '700', color: palette.textMuted },
   eventDetail: { fontSize: 12.5, color: palette.textMuted },
   eventTime: { fontSize: 11.5, color: palette.textFaint },
 });

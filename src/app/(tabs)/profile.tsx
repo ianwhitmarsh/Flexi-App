@@ -7,6 +7,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 
 import { Avatar, Button, Card, Screen } from '@/components/ui';
 import { BusinessProfileForm } from '@/features/BusinessProfileForm';
+import { CredentialWall } from '@/features/CredentialWall';
 import { EmployerVoiceForm } from '@/features/EmployerVoiceForm';
 import { WorkerProfileForm } from '@/features/WorkerProfileForm';
 import { palette, radius } from '@/constants/theme';
@@ -190,6 +191,8 @@ export default function Profile() {
               )}
             </Card>
           )}
+
+          {isWorker && worker && <CredentialWall />}
 
           {isWorker && worker && (
             <Card style={styles.card}>

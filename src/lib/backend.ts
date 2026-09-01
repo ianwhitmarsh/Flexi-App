@@ -12,6 +12,7 @@ import type {
   Account,
   Booking,
   Business,
+  Credential,
   InterestedWorker,
   Match,
   Message,
@@ -114,6 +115,17 @@ export interface Backend {
   declineOffer(offerId: string): Promise<void>;
   /** Confirmed bookings for the current worker, newest first. */
   listMyBookings(): Promise<Booking[]>;
+
+  /**
+   * Training credentials the current worker holds, in whatever order the
+   * store returns them — `summarise` in `lib/credentials` decides how they
+   * are ranked for display.
+   *
+   * Every credential is returned, lapsed ones included: the badge is a
+   * permanent record even when the clearance behind it has expired. See
+   * BIG-94.
+   */
+  listMyCredentials(): Promise<Credential[]>;
 
   /**
    * Shifts this worker has already worked, newest first. Separate from

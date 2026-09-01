@@ -39,6 +39,49 @@ export interface WorkerProfile {
   payrollEmployeeId?: string;
 }
 
+/**
+ * What a training credential is about. The app maps this to an icon and tint;
+ * the data layer stays free of presentation.
+ */
+export type CredentialKind =
+  | 'safety'
+  | 'allergen'
+  | 'alcohol'
+  | 'foodHandler'
+  | 'equipment'
+  | 'service';
+
+/**
+ * A training credential a worker holds.
+ *
+ * Deliberately carries two dates, because two different facts were tangled
+ * together in BIG-93's single 12-month completion:
+ *
+ * - `earnedAt` is permanent. The badge is a record of something the person
+ *   actually did, and nothing takes it away — not lapsing, not leaving the
+ *   employer.
+ * - `clearsUntil` is the expiring half, and it is the only one that gates
+ *   clock-in. TABC and Texas food handler cards carry statutory expiry dates,
+ *   so a clearance that never lapsed would simply be wrong.
+ *
+ * Absent `clearsUntil` means the credential never lapses. See BIG-94.
+ */
+export interface Credential {
+  id: string;
+  workerId: string;
+  /** Module name as the worker earned it, e.g. "Kitchen Safety Basics". */
+  name: string;
+  kind: CredentialKind;
+  /** Employer whose module minted it. Absent for a state-issued card. */
+  issuerName?: string;
+  /** ISO date. Permanent — this is the badge. */
+  earnedAt: string;
+  /** ISO date the clearance lapses. Absent means it never does. */
+  clearsUntil?: string;
+  /** Paid minutes spent earning it. */
+  minutes: number;
+}
+
 export type AiTone = 'casual' | 'professional' | 'warm';
 
 export interface AiFaq {
