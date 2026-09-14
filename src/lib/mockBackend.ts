@@ -17,15 +17,38 @@ import { MAX_OFFERS_PER_BATCH, type Backend } from './backend';
 import { getPayroll } from './getPayroll';
 import { PAYROLL_READY, type PayrollStatus } from './payroll';
 import { presentOfferNotificationLocally } from './push';
-import { SEED_BUSINESSES, SEED_SHIFTS, SEED_WORKERS } from './seed';
+import {
+  SEED_BOOKINGS,
+  SEED_BUSINESSES,
+  SEED_CONVERSATIONS,
+  SEED_CREDENTIALS,
+  SEED_MODULES,
+  SEED_MODULE_CONTENT,
+  SEED_PAST_SHIFTS,
+  SEED_HISTORY_BOOKINGS,
+  SEED_HISTORY_SHIFTS,
+  SEED_PENDING_SHIFT,
+  SEED_UPCOMING_SHIFT,
+  SEED_SHIFTS,
+  SEED_WORKERS,
+} from './seed';
 import type {
   AcceptOfferResult,
+  AdminEvent,
+  AdminRecord,
+  AdminRecordKind,
+  AdminSnapshot,
   Account,
   Booking,
   Business,
+  Credential,
+  EmployerTrainingModule,
+  Impersonation,
   InterestedWorker,
   Match,
   Message,
+  ModuleContent,
+  NewModuleInput,
   Offer,
   OfferBatch,
   ResumeFile,
@@ -34,8 +57,11 @@ import type {
   Shift,
   SwipeDirection,
   SwipeResult,
+  TrainingModule,
   WorkerProfile,
 } from './types';
+import { shiftHours } from './earnings';
+import { payoutFor, type Payout } from './payouts';
 import { hasShiftEnded, shiftEndsAt, shiftStartsAt, uid } from './util';
 
 interface StoredAccount {
@@ -67,11 +93,25 @@ interface DB {
   offerBatches: OfferBatch[];
   offers: Offer[];
   bookings: Booking[];
+  credentials: Credential[];
+  modules: TrainingModule[];
+  moduleContent: ModuleContent[];
+  impersonations: Impersonation[];
   pushTokens: Record<string, string[]>;
 }
 
-export const DB_KEY = 'flexi.db.v1';
+// v4: training modules moved out of the seed constants and into the store,
+// so a module written in the back office persists like everything else.
+// Bumping the key reseeds rather than migrating — demo content is meant to be
+// replaced wholesale.
+export const DB_KEY = 'flexi.db.v4';
 export const SESSION_KEY = 'flexi.session.v1';
+/**
+ * Who was signed in before support opened someone's account, plus the audit
+ * row for that session. Kept apart from `SESSION_KEY` so ending support access
+ * restores the real user rather than signing anybody out.
+ */
+export const ACTING_KEY = 'flexi.acting.v1';
 
 /** Pre-rename keys. Read once on load, then removed. See `adoptLegacyKeys`. */
 const LEGACY_DB_KEY = 'shiftmatch.db.v1';
@@ -205,6 +245,16 @@ function seedDB(): DB {
   }
 
   const swipes: Swipe[] = [];
+  // Interest is staggered over the past few days rather than all stamped
+  // "now". Identical timestamps made every thread sort as equally recent, so
+  // empty ones outranked real conversations, and a demo where fourteen people
+  // all swiped this second does not read as a marketplace.
+  let interestIndex = 0;
+  const interestAt = () => {
+    const at = new Date();
+    at.setMinutes(at.getMinutes() - (interestIndex += 47));
+    return at.toISOString();
+  };
   for (const w of SEED_WORKERS) {
     const { likedShiftIds, ...worker } = w;
     accounts[w.id] = {
@@ -225,21 +275,103 @@ function seedDB(): DB {
         shiftId,
         workerId: w.id,
         direction: 'like',
-        createdAt: new Date().toISOString(),
+        createdAt: interestAt(),
       });
     }
+  }
+
+  // Work already done, so the Earnings tab opens with a history rather than an
+  // empty state. `daysAgo` becomes the booking's createdAt, which is what the
+  // earnings view buckets on.
+  const bookings: Booking[] = SEED_BOOKINGS.map((b) => {
+    const created = new Date();
+    created.setDate(created.getDate() - b.daysAgo);
+    return {
+      id: b.id,
+      shiftId: b.shiftId,
+      workerId: b.workerId,
+      businessId: b.businessId,
+      status: b.status,
+      createdAt: created.toISOString(),
+    };
+  });
+
+  // A like opens a conversation, mirroring the `on_swipe` trigger. Done here
+  // rather than left to `backfillThreads` on load so the scripted messages
+  // below have threads to attach to.
+  const allShifts = [
+    ...SEED_SHIFTS,
+    ...SEED_PAST_SHIFTS,
+    ...SEED_HISTORY_SHIFTS,
+    SEED_PENDING_SHIFT,
+    SEED_UPCOMING_SHIFT,
+  ];
+  const matches: Match[] = [];
+  for (const sw of swipes) {
+    const shift = allShifts.find((sh) => sh.id === sw.shiftId);
+    if (!shift) continue;
+    matches.push({
+      id: uid('match'),
+      shiftId: shift.id,
+      workerId: sw.workerId,
+      businessId: shift.businessId,
+      createdAt: sw.createdAt,
+    });
+  }
+
+  // Put words in the first few threads. A thread opens on a like, so without
+  // this every conversation in the demo is empty.
+  const messages: Message[] = [];
+  const seededThreads = matches.slice(0, SEED_CONVERSATIONS.length);
+  seededThreads.forEach((thread: Match, i: number) => {
+    const script = SEED_CONVERSATIONS[i];
+    script.forEach((line, j) => {
+      // Minutes after the like that opened the thread, not before it.
+      const base = new Date(thread.createdAt).getTime();
+      const at = new Date(base + (j + 1) * 6 * 60_000).toISOString();
+      messages.push({
+        id: uid('msg'),
+        matchId: thread.id,
+        senderId: line.fromWorker ? thread.workerId : thread.businessId,
+        body: line.body,
+        createdAt: at,
+      });
+      thread.lastMessage = line.body;
+      thread.lastMessageAt = at;
+    });
+  });
+
+  for (const h of SEED_HISTORY_BOOKINGS) {
+    bookings.push({
+      id: h.id,
+      shiftId: h.shiftId,
+      workerId: h.workerId,
+      businessId: h.businessId,
+      status: 'completed',
+      createdAt: h.createdAt,
+    });
   }
 
   return {
     version: 1,
     accounts,
-    shifts: SEED_SHIFTS.map((s) => ({ ...s })),
+    shifts: [
+      ...SEED_SHIFTS,
+      ...SEED_PAST_SHIFTS,
+      ...SEED_HISTORY_SHIFTS,
+      SEED_PENDING_SHIFT,
+      SEED_UPCOMING_SHIFT,
+    ].map((s) => ({ ...s })),
     swipes,
-    matches: [],
-    messages: [],
+    matches,
+    messages,
     offerBatches: [],
     offers: [],
-    bookings: [],
+    bookings,
+    credentials: SEED_CREDENTIALS.map((c) => ({ ...c })),
+    modules: SEED_MODULES.map((m) => ({ ...m })),
+    moduleContent: SEED_MODULE_CONTENT.map((c) => ({ ...c })),
+    impersonations: [],
     pushTokens: {},
   };
 }
@@ -481,7 +613,9 @@ export class MockBackend implements Backend {
     const relevant = seededWorkers.filter((a) =>
       a.worker!.headline.toLowerCase().includes(roleLc.split(' ')[0]),
     );
-    const pick = (relevant.length ? relevant : seededWorkers).slice(0, 2);
+    // Five, not two: a freshly posted shift should land in a demo with an
+    // Interested queue worth batch-offering from.
+    const pick = (relevant.length ? relevant : seededWorkers).slice(0, 5);
     for (const a of pick) {
       this.data.swipes.push({
         id: uid('swipe'),
@@ -790,6 +924,666 @@ export class MockBackend implements Backend {
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+  async listMyCredentials(): Promise<Credential[]> {
+    await this.load();
+    const meId = this.me().userId;
+    return this.data.credentials.filter((c) => c.workerId === meId);
+  }
+
+  async listTrainingCatalog(): Promise<TrainingModule[]> {
+    await this.load();
+    return this.data.modules.map((m) => ({ ...m }));
+  }
+
+  async getModuleContent(moduleId: string): Promise<ModuleContent | null> {
+    await this.load();
+    return this.data.moduleContent.find((c) => c.moduleId === moduleId) ?? null;
+  }
+
+  async completeModule(moduleId: string, minutes: number): Promise<Credential> {
+    await this.load();
+    const meId = this.me().userId;
+    const module = this.data.modules.find((m) => m.id === moduleId);
+    if (!module) throw new Error('That module no longer exists.');
+
+    const clearsUntil = module.clearanceMonths
+      ? (() => {
+          const d = new Date();
+          d.setMonth(d.getMonth() + module.clearanceMonths!);
+          return d.toISOString().slice(0, 10);
+        })()
+      : undefined;
+
+    // Passing again renews the clearance rather than minting a second badge:
+    // `earnedAt` is when they first learned this, and that date does not move.
+    const existing = this.data.credentials.find(
+      (c) => c.workerId === meId && c.name === module.name,
+    );
+    if (existing) {
+      existing.clearsUntil = clearsUntil;
+      existing.minutes += minutes;
+      await this.persist();
+      return { ...existing };
+    }
+
+    const credential: Credential = {
+      id: `cred_${meId}_${moduleId}`,
+      workerId: meId,
+      name: module.name,
+      kind: module.kind,
+      issuerName: module.issuerName,
+      earnedAt: new Date().toISOString().slice(0, 10),
+      clearsUntil,
+      minutes,
+    };
+    this.data.credentials.push(credential);
+    await this.persist();
+    return { ...credential };
+  }
+
+  async listEmployerTraining(): Promise<EmployerTrainingModule[]> {
+    await this.load();
+    const company = this.me().business?.companyName;
+    if (!company) return [];
+
+    const workerOf = (workerId: string) =>
+      Object.values(this.data.accounts).find((a) => a.userId === workerId)?.worker;
+
+    return this.data.modules.filter((m) => m.issuerName === company).map((module) => ({
+      module,
+      completions: this.data.credentials
+        // Matched by name, not by issuer: training taken elsewhere still
+        // counts here, which is the whole point of a portable badge.
+        .filter((c) => c.name === module.name)
+        .map((c) => {
+          const worker = workerOf(c.workerId);
+          return {
+            workerId: c.workerId,
+            workerName: worker?.fullName ?? 'Unknown worker',
+            avatarUrl: worker?.avatarUrl,
+            earnedAt: c.earnedAt,
+            clearsUntil: c.clearsUntil,
+            minutes: c.minutes,
+            viaIssuer: c.issuerName && c.issuerName !== company ? c.issuerName : undefined,
+          };
+        })
+        .sort((a, b) => b.earnedAt.localeCompare(a.earnedAt)),
+    }));
+  }
+
+  /**
+   * Write a module from the back office.
+   *
+   * `sections` and `questions` on the catalogue entry are counted from the
+   * content rather than typed in, so a listing can never claim more than the
+   * module actually contains.
+   */
+  async adminCreateModule(input: NewModuleInput): Promise<TrainingModule> {
+    await this.load();
+    const id = `mod_${Date.now().toString(36)}`;
+    const module: TrainingModule = {
+      id,
+      name: input.name.trim(),
+      kind: input.kind,
+      issuerName: input.issuerName?.trim() || undefined,
+      summary: input.summary.trim(),
+      minutes: input.minutes,
+      sections: input.sections.length,
+      questions: input.questions.length,
+      unlocksRoles: input.unlocksRoles,
+      employerCount: input.employerCount,
+      clearanceMonths: input.clearanceMonths,
+    };
+    this.data.modules.push(module);
+    if (input.sections.length || input.questions.length) {
+      this.data.moduleContent.push({
+        moduleId: id,
+        passMark: input.passMark,
+        sections: input.sections.map((sec, i) => ({ ...sec, id: `${id}_s${i}` })),
+        questions: input.questions.map((q, i) => ({ ...q, id: `${id}_q${i}` })),
+      });
+    }
+    await this.persist();
+    return { ...module };
+  }
+
+  async adminActAs(userId: string, reason: string): Promise<Impersonation> {
+    await this.load();
+    const target = this.data.accounts[userId];
+    if (!target) throw new Error('No such account.');
+    if (!reason.trim()) throw new Error('Say why you need to open this account.');
+
+    const entry: Impersonation = {
+      id: `imp_${Date.now().toString(36)}`,
+      userId,
+      userLabel: target.worker?.fullName ?? target.business?.companyName ?? userId,
+      role: target.role!,
+      startedAt: new Date().toISOString(),
+      reason: reason.trim(),
+    };
+    this.data.impersonations.unshift(entry);
+    await this.persist();
+
+    // Written before the switch, so a session that is never closed cleanly
+    // still leaves a record that it was opened.
+    await AsyncStorage.setItem(
+      ACTING_KEY,
+      JSON.stringify({ auditId: entry.id, previousUserId: this.currentUserId }),
+    );
+    await this.setSession(userId);
+    return entry;
+  }
+
+  async adminStopActingAs(): Promise<void> {
+    await this.load();
+    const raw = await AsyncStorage.getItem(ACTING_KEY);
+    if (!raw) return;
+    const { auditId, previousUserId } = JSON.parse(raw) as {
+      auditId: string;
+      previousUserId: string | null;
+    };
+    const entry = this.data.impersonations.find((i) => i.id === auditId);
+    if (entry) {
+      entry.endedAt = new Date().toISOString();
+      await this.persist();
+    }
+    await AsyncStorage.removeItem(ACTING_KEY);
+    await this.setSession(previousUserId);
+  }
+
+  async getActingAs(): Promise<Impersonation | null> {
+    await this.load();
+    const raw = await AsyncStorage.getItem(ACTING_KEY);
+    if (!raw) return null;
+    const { auditId } = JSON.parse(raw) as { auditId: string };
+    return this.data.impersonations.find((i) => i.id === auditId) ?? null;
+  }
+
+  async adminAccessLog(): Promise<Impersonation[]> {
+    await this.load();
+    return this.data.impersonations.map((i) => ({ ...i }));
+  }
+
+  async adminPayouts(): Promise<Payout[]> {
+    await this.load();
+    const shiftById = new Map(this.data.shifts.map((s) => [s.id, s]));
+    const companyOf = (businessId: string) =>
+      this.data.accounts[businessId]?.business?.companyName ?? 'Unknown employer';
+
+    return this.data.bookings
+      .map((b) => {
+        const shift = shiftById.get(b.shiftId);
+        if (!shift) return null;
+        const worker = this.data.accounts[b.workerId]?.worker;
+        return payoutFor(
+          b,
+          shift,
+          { name: worker?.fullName ?? 'Unknown worker', payrollStatus: worker?.payrollStatus },
+          companyOf(b.businessId),
+        );
+      })
+      .filter((p): p is Payout => p !== null)
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  async listCompletedBookings(): Promise<Booking[]> {
+    await this.load();
+    const meId = this.me().userId;
+    return this.data.bookings
+      .filter((b) => b.workerId === meId && b.status === 'completed')
+      .map((b) => {
+        const shift = this.data.shifts.find((s) => s.id === b.shiftId);
+        return { ...b, shift: shift ? this.hydrateShift(shift) : undefined };
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  /**
+   * Cross-tenant, unlike everything else here. Safe in the demo backend
+   * because the whole database is local fixture data — the live one refuses.
+   */
+  async adminSnapshot(): Promise<AdminSnapshot> {
+    await this.load();
+    const db = this.data;
+
+    const shiftById = new Map(db.shifts.map((s) => [s.id, s]));
+    const workerName = (id: string) => db.accounts[id]?.worker?.fullName ?? id;
+    const companyName = (id: string) => db.accounts[id]?.business?.companyName ?? id;
+    const hoursOf = (shiftId: string) => {
+      const shift = shiftById.get(shiftId);
+      return shift ? shiftHours(shift) : 0;
+    };
+    const grossOf = (shiftId: string) => {
+      const shift = shiftById.get(shiftId);
+      return shift ? Math.round(shiftHours(shift) * shift.payRateCents) : 0;
+    };
+
+    const likes = db.swipes.filter((sw) => sw.role === 'worker' && sw.direction !== 'pass');
+    const completed = db.bookings.filter((b) => b.status === 'completed');
+    const pending = db.bookings.filter((b) => b.status === 'confirmed');
+    const workerAccounts = Object.values(db.accounts).filter((a) => a.worker);
+    const businessAccounts = Object.values(db.accounts).filter((a) => a.business);
+
+    const workers = workerAccounts
+      .map((a) => {
+        const w = a.worker!;
+        const mine = completed.filter((b) => b.workerId === a.userId);
+        return {
+          id: a.userId,
+          email: a.email,
+          fullName: w.fullName,
+          city: w.city,
+          headline: w.headline,
+          bio: w.bio,
+          skills: w.skills,
+          availability: w.availability,
+          yearsExperience: w.yearsExperience,
+          desiredRateCents: w.desiredRateCents,
+          payrollStatus: w.payrollStatus ?? ('not_started' as const),
+          hasResume: !!w.resumeUrl,
+          shiftsWorked: mine.length,
+          hoursWorked: Math.round(mine.reduce((sum, b) => sum + hoursOf(b.shiftId), 0) * 10) / 10,
+          grossEarnedCents: mine.reduce((sum, b) => sum + grossOf(b.shiftId), 0),
+          interestCount: likes.filter((sw) => sw.workerId === a.userId).length,
+          offersReceived: db.offers.filter((o) => o.workerId === a.userId).length,
+          avatarUrl: w.avatarUrl,
+        };
+      })
+      .sort((x, y) => y.grossEarnedCents - x.grossEarnedCents);
+
+    const businesses = businessAccounts
+      .map((a) => {
+        const b = a.business!;
+        const posted = db.shifts.filter((s) => s.businessId === a.userId);
+        const postedIds = new Set(posted.map((s) => s.id));
+        const theirs = completed.filter((bk) => bk.businessId === a.userId);
+        const voice = b.aiProfile ?? {};
+        return {
+          id: a.userId,
+          email: a.email,
+          companyName: b.companyName,
+          category: b.category,
+          city: b.city,
+          contactName: b.contactName,
+          about: b.about,
+          hasVoiceProfile: Object.keys(voice).length > 0,
+          shiftsPosted: posted.length,
+          shiftsOpen: posted.filter((s) => s.status === 'open').length,
+          shiftsFilled: posted.filter((s) => s.status === 'filled').length,
+          interestReceived: likes.filter((sw) => postedIds.has(sw.shiftId)).length,
+          offersSent: db.offers.filter((o) => postedIds.has(o.shiftId)).length,
+          bookings: db.bookings.filter((bk) => bk.businessId === a.userId).length,
+          grossSpendCents: theirs.reduce((sum, bk) => sum + grossOf(bk.shiftId), 0),
+        };
+      })
+      .sort((x, y) => y.grossSpendCents - x.grossSpendCents);
+
+    const shifts = [...db.shifts]
+      .sort((x, y) => y.date.localeCompare(x.date))
+      .map((s) => {
+        const booked = db.bookings.find(
+          (b) => b.shiftId === s.id && b.status !== 'cancelled_by_employer' && b.status !== 'cancelled_by_worker',
+        );
+        return {
+          id: s.id,
+          title: s.title,
+          role: s.role,
+          companyName: companyName(s.businessId),
+          date: s.date,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          location: s.location,
+          payRateCents: s.payRateCents,
+          payType: s.payType,
+          status: s.status,
+          fillMode: s.fillMode,
+          timezone: s.timezone,
+          interested: likes.filter((sw) => sw.shiftId === s.id).length,
+          offers: db.offers.filter((o) => o.shiftId === s.id).length,
+          bookedWorker: booked ? workerName(booked.workerId) : undefined,
+        };
+      });
+
+    const offers = [...db.offers]
+      .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
+      .map((o) => ({
+        id: o.id,
+        batchId: o.batchId,
+        shiftId: o.shiftId,
+        shiftTitle: shiftById.get(o.shiftId)?.title ?? o.shiftId,
+        companyName: companyName(shiftById.get(o.shiftId)?.businessId ?? ''),
+        workerName: workerName(o.workerId),
+        status: o.status,
+        createdAt: o.createdAt,
+        respondedAt: o.respondedAt,
+      }));
+
+    const bookings = [...db.bookings]
+      .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
+      .map((b) => ({
+        id: b.id,
+        shiftId: b.shiftId,
+        workerName: workerName(b.workerId),
+        companyName: companyName(b.businessId),
+        shiftTitle: shiftById.get(b.shiftId)?.title ?? 'Shift',
+        date: shiftById.get(b.shiftId)?.date ?? b.createdAt.slice(0, 10),
+        status: b.status,
+        hours: hoursOf(b.shiftId),
+        grossCents: grossOf(b.shiftId),
+      }));
+
+    const threads = [...db.matches]
+      .sort((x, y) => (y.lastMessageAt ?? y.createdAt).localeCompare(x.lastMessageAt ?? x.createdAt))
+      .map((m) => ({
+        id: m.id,
+        shiftId: m.shiftId,
+        workerName: workerName(m.workerId),
+        companyName: companyName(m.businessId),
+        shiftTitle: shiftById.get(m.shiftId)?.title ?? 'Shift',
+        messages: db.messages.filter((msg) => msg.matchId === m.id).length,
+        lastMessage: m.lastMessage,
+        lastMessageAt: m.lastMessageAt,
+      }));
+
+    return {
+      generatedAt: new Date().toISOString(),
+      totals: {
+        workers: workerAccounts.length,
+        businesses: businessAccounts.length,
+        shiftsPosted: db.shifts.length,
+        shiftsOpen: db.shifts.filter((s) => s.status === 'open').length,
+        shiftsFilled: db.shifts.filter((s) => s.status === 'filled').length,
+        shiftsClosed: db.shifts.filter((s) => s.status === 'closed').length,
+        offersSent: db.offers.length,
+        offersAccepted: db.offers.filter((o) => o.status === 'accepted').length,
+        bookings: db.bookings.length,
+        threads: db.matches.length,
+        messages: db.messages.length,
+        interestSignals: likes.length,
+        payrollReady: workerAccounts.filter((a) => a.worker?.payrollStatus === 'ready').length,
+        grossPaidCents: completed.reduce((sum, b) => sum + grossOf(b.shiftId), 0),
+        pendingApprovalCents: pending.reduce((sum, b) => sum + grossOf(b.shiftId), 0),
+        bookedValueCents: db.bookings.reduce((sum, b) => sum + grossOf(b.shiftId), 0),
+      },
+      workers,
+      businesses,
+      shifts,
+      offers,
+      bookings,
+      threads,
+    };
+  }
+
+  /**
+   * One entity's record and activity trail. Cross-tenant, like
+   * `adminSnapshot` — see the note there.
+   */
+  async adminRecord(kind: AdminRecordKind, id: string): Promise<AdminRecord | null> {
+    await this.load();
+    const db = this.data;
+    const shiftById = new Map(db.shifts.map((s) => [s.id, s]));
+    const workerName = (wid: string) => db.accounts[wid]?.worker?.fullName ?? wid;
+    const companyName = (bid: string) => db.accounts[bid]?.business?.companyName ?? bid;
+    const shiftTitle = (sid: string) => shiftById.get(sid)?.title ?? 'a shift';
+    const grossOf = (sid: string) => {
+      const shift = shiftById.get(sid);
+      return shift ? Math.round(shiftHours(shift) * shift.payRateCents) : 0;
+    };
+    const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+    const OFFER_EVENT: Record<string, AdminEvent['kind']> = {
+      accepted: 'offer_accepted',
+      declined: 'offer_declined',
+      filled: 'offer_filled',
+      expired: 'offer_filled',
+    };
+
+    /** Offer rows turned into one or two events: sent, then how it ended. */
+    const offerEvents = (offers: Offer[], describe: (o: Offer) => string): AdminEvent[] => {
+      const out: AdminEvent[] = [];
+      for (const o of offers) {
+        out.push({ at: o.createdAt, kind: 'offer_sent', summary: `Offered ${describe(o)}` });
+        if (o.status !== 'sent') {
+          out.push({
+            at: o.respondedAt ?? o.createdAt,
+            kind: OFFER_EVENT[o.status] ?? 'offer_filled',
+            summary: `Offer ${o.status} — ${describe(o)}`,
+          });
+        }
+      }
+      return out;
+    };
+
+    const bookingEvents = (bookings: Booking[], describe: (b: Booking) => string): AdminEvent[] => {
+      const out: AdminEvent[] = [];
+      for (const b of bookings) {
+        out.push({
+          at: b.createdAt,
+          kind: 'booked',
+          summary: `Booked ${describe(b)}`,
+          amountCents: grossOf(b.shiftId),
+        });
+        if (b.status === 'completed') {
+          const shift = shiftById.get(b.shiftId);
+          out.push({
+            at: shift ? `${shift.date}T23:59:00.000Z` : b.createdAt,
+            kind: 'completed',
+            summary: `Worked and approved — ${describe(b)}`,
+            amountCents: grossOf(b.shiftId),
+          });
+        }
+      }
+      return out;
+    };
+
+    const newestFirst = (a: AdminEvent, b: AdminEvent) => b.at.localeCompare(a.at);
+
+    if (kind === 'worker') {
+      const account = db.accounts[id];
+      if (!account?.worker) return null;
+      const w = account.worker;
+      const likes = db.swipes.filter(
+        (sw) => sw.workerId === id && sw.role === 'worker' && sw.direction !== 'pass',
+      );
+      const offers = db.offers.filter((o) => o.workerId === id);
+      const bookings = db.bookings.filter((b) => b.workerId === id);
+      const threads = db.matches.filter((m) => m.workerId === id);
+      const threadIds = new Set(threads.map((m) => m.id));
+      const messages = db.messages.filter((m) => threadIds.has(m.matchId) && m.senderId === id);
+      const completed = bookings.filter((b) => b.status === 'completed');
+
+      const timeline: AdminEvent[] = [
+        ...likes.map((sw) => ({
+          at: sw.createdAt,
+          kind: 'interest' as const,
+          summary: `Showed interest in ${shiftTitle(sw.shiftId)}`,
+          detail: companyName(shiftById.get(sw.shiftId)?.businessId ?? ''),
+        })),
+        ...offerEvents(offers, (o) => `${shiftTitle(o.shiftId)} at ${companyName(shiftById.get(o.shiftId)?.businessId ?? '')}`),
+        ...bookingEvents(bookings, (b) => `${shiftTitle(b.shiftId)} at ${companyName(b.businessId)}`),
+        ...messages.map((m) => ({
+          at: m.createdAt,
+          kind: 'message' as const,
+          summary: 'Sent a message',
+          detail: m.body,
+        })),
+      ].sort(newestFirst);
+
+      return {
+        kind,
+        id,
+        title: w.fullName,
+        subtitle: w.headline || `${w.yearsExperience} years experience`,
+        avatarUrl: w.avatarUrl,
+        notes: w.bio,
+        facts: [
+          { label: 'Email', value: account.email },
+          { label: 'City', value: w.city },
+          { label: 'Experience', value: `${w.yearsExperience} years` },
+          { label: 'Desired rate', value: w.desiredRateCents ? `${dollars(w.desiredRateCents)}/hr` : 'Not set' },
+          { label: 'Payroll', value: w.payrollStatus ?? 'not_started' },
+          { label: 'Résumé', value: w.resumeName ?? (w.resumeUrl ? 'On file' : 'None') },
+          { label: 'Skills', value: w.skills.join(', ') || '—' },
+          { label: 'Availability', value: w.availability.join(', ') || '—' },
+        ],
+        stats: [
+          { label: 'Earned', value: dollars(completed.reduce((sum, b) => sum + grossOf(b.shiftId), 0)) },
+          { label: 'Shifts worked', value: String(completed.length) },
+          { label: 'Interest shown', value: String(likes.length) },
+          { label: 'Offers received', value: String(offers.length) },
+          { label: 'Conversations', value: String(threads.length) },
+        ],
+        timeline,
+      };
+    }
+
+    if (kind === 'business') {
+      const account = db.accounts[id];
+      if (!account?.business) return null;
+      const b = account.business;
+      const posted = db.shifts.filter((s) => s.businessId === id);
+      const postedIds = new Set(posted.map((s) => s.id));
+      const likes = db.swipes.filter(
+        (sw) => postedIds.has(sw.shiftId) && sw.role === 'worker' && sw.direction !== 'pass',
+      );
+      const offers = db.offers.filter((o) => postedIds.has(o.shiftId));
+      const bookings = db.bookings.filter((bk) => bk.businessId === id);
+      const completed = bookings.filter((bk) => bk.status === 'completed');
+
+      const timeline: AdminEvent[] = [
+        ...posted.map((s) => ({
+          at: s.createdAt,
+          kind: 'shift_posted' as const,
+          summary: `Posted ${s.title}`,
+          detail: `${s.role} · ${dollars(s.payRateCents)}/${s.payType}`,
+        })),
+        ...likes.map((sw) => ({
+          at: sw.createdAt,
+          kind: 'interest' as const,
+          summary: `${workerName(sw.workerId)} showed interest in ${shiftTitle(sw.shiftId)}`,
+        })),
+        ...offerEvents(offers, (o) => `${workerName(o.workerId)} for ${shiftTitle(o.shiftId)}`),
+        ...bookingEvents(bookings, (bk) => `${workerName(bk.workerId)} on ${shiftTitle(bk.shiftId)}`),
+      ].sort(newestFirst);
+
+      return {
+        kind,
+        id,
+        title: b.companyName,
+        subtitle: `${b.category} · ${b.city}`,
+        notes: b.about,
+        facts: [
+          { label: 'Email', value: account.email },
+          { label: 'Contact', value: b.contactName || '—' },
+          { label: 'Category', value: b.category },
+          { label: 'City', value: b.city },
+          { label: 'Voice profile', value: Object.keys(b.aiProfile ?? {}).length ? 'Captured' : 'Not set' },
+        ],
+        stats: [
+          { label: 'Spend', value: dollars(completed.reduce((sum, bk) => sum + grossOf(bk.shiftId), 0)) },
+          { label: 'Shifts posted', value: String(posted.length) },
+          { label: 'Open', value: String(posted.filter((s) => s.status === 'open').length) },
+          { label: 'Interest received', value: String(likes.length) },
+          { label: 'Offers sent', value: String(offers.length) },
+          { label: 'Bookings', value: String(bookings.length) },
+        ],
+        timeline,
+      };
+    }
+
+    const shift = shiftById.get(id);
+    if (!shift) return null;
+    const likes = db.swipes.filter(
+      (sw) => sw.shiftId === id && sw.role === 'worker' && sw.direction !== 'pass',
+    );
+    const offers = db.offers.filter((o) => o.shiftId === id);
+    const bookings = db.bookings.filter((b) => b.shiftId === id);
+    const threadIdsForShift = new Set(
+      db.matches.filter((m) => m.shiftId === id).map((m) => m.id),
+    );
+
+    const timeline: AdminEvent[] = [
+      {
+        at: shift.createdAt,
+        kind: 'shift_posted' as const,
+        summary: `Posted by ${companyName(shift.businessId)}`,
+        detail: `${dollars(shift.payRateCents)}/${shift.payType} · ${shift.fillMode} fill`,
+      },
+      ...likes.map((sw) => ({
+        at: sw.createdAt,
+        kind: 'interest' as const,
+        summary: `${workerName(sw.workerId)} showed interest`,
+      })),
+      ...offerEvents(offers, (o) => workerName(o.workerId)),
+      ...bookingEvents(bookings, (b) => workerName(b.workerId)),
+      // The conversation is part of what transpired on a shift, so it belongs
+      // on the same trail as the offers and the booking.
+      ...db.messages
+        .filter((m) => threadIdsForShift.has(m.matchId))
+        .map((m) => ({
+          at: m.createdAt,
+          kind: 'message' as const,
+          summary: `${db.accounts[m.senderId]?.worker?.fullName ?? companyName(m.senderId)} sent a message`,
+          detail: m.body,
+        })),
+    ].sort(newestFirst);
+
+    return {
+      kind,
+      id,
+      title: shift.title,
+      subtitle: `${shift.role} · ${companyName(shift.businessId)}`,
+      notes: shift.description,
+      facts: [
+        { label: 'Employer', value: companyName(shift.businessId) },
+        { label: 'Date', value: shift.date },
+        { label: 'Time', value: `${shift.startTime} – ${shift.endTime}` },
+        { label: 'Timezone', value: shift.timezone ?? 'Not recorded' },
+        { label: 'Location', value: shift.location || '—' },
+        { label: 'Pay', value: `${dollars(shift.payRateCents)}/${shift.payType}` },
+        { label: 'Status', value: shift.status },
+        { label: 'Fill mode', value: shift.fillMode },
+        { label: 'Requirements', value: shift.requirements.join(', ') || '—' },
+      ],
+      stats: [
+        { label: 'Interest', value: String(likes.length) },
+        { label: 'Offers', value: String(offers.length) },
+        { label: 'Bookings', value: String(bookings.length) },
+        { label: 'Value', value: dollars(grossOf(id)) },
+      ],
+      timeline,
+    };
+  }
+
+  async listTimesheets(): Promise<Booking[]> {
+    await this.load();
+    const meId = this.me().userId;
+    return this.data.bookings
+      .filter((b) => b.businessId === meId && b.status === 'confirmed')
+      .map((b) => {
+        const shift = this.data.shifts.find((s) => s.id === b.shiftId);
+        return {
+          ...b,
+          shift: shift ? this.hydrateShift(shift) : undefined,
+          worker: this.data.accounts[b.workerId]?.worker,
+        };
+      })
+      // Only work that is actually finished can be approved.
+      .filter((b) => b.shift && hasShiftEnded(b.shift))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async approveTimesheet(bookingId: string): Promise<void> {
+    await this.load();
+    const meId = this.me().userId;
+    const booking = this.data.bookings.find((b) => b.id === bookingId);
+    if (!booking) throw new Error('Timesheet not found.');
+    if (booking.businessId !== meId) throw new Error('That is not your shift.');
+    if (booking.status !== 'confirmed') throw new Error('This timesheet is already settled.');
+    booking.status = 'completed';
+    await this.persist();
+  }
+
+
 
   async registerPushToken(token: string): Promise<void> {
     await this.load();

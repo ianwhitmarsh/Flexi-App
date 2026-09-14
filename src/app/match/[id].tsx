@@ -144,11 +144,15 @@ export default function Chat() {
     ? match?.business?.companyName ?? match?.shift?.business?.companyName ?? 'Business'
     : match?.worker?.fullName ?? 'Worker';
 
+  const counterpartAvatar = isWorker
+    ? match?.business?.logoUrl ?? match?.shift?.business?.logoUrl
+    : match?.worker?.avatarUrl;
+
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.header}>
         <IconButton icon="chevron-back" onPress={() => router.back()} />
-        <Avatar name={counterpartName} size={40} />
+        <Avatar name={counterpartName} size={40} url={counterpartAvatar} />
         <View style={{ flex: 1 }}>
           <Text style={styles.headerName} numberOfLines={1}>
             {counterpartName}

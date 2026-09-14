@@ -38,8 +38,31 @@ export default function TabsLayout() {
         name="shifts"
         options={{
           title: 'My Shifts',
-          href: isBusiness ? '/shifts' : null,
+          // Both roles have shifts, they just differ: an employer manages
+          // postings, a worker sees the work they are booked on.
+          href: '/shifts',
           tabBarIcon: ({ color, size }) => <Ionicons name="briefcase" size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="timesheets"
+        options={{
+          title: 'Timesheets',
+          // Employer-only, mirroring Earnings on the worker side.
+          href: isBusiness ? '/timesheets' : null,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="document-text" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="earnings"
+        options={{
+          title: 'Earnings',
+          // Mirror of My Shifts: the employer has no earnings, the worker has
+          // no postings, so each tab is hidden for the other role.
+          href: isBusiness ? null : '/earnings',
+          tabBarIcon: ({ color, size }) => <Ionicons name="cash" size={size} color={color} />,
         }}
       />
       <Tabs.Screen

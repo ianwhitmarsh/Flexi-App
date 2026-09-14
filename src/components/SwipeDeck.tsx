@@ -159,17 +159,30 @@ export function SwipeDeck<T>({
       </View>
 
       <View style={styles.actions}>
-        <ActionButton icon="close" color={palette.pass} size={28} onPress={() => fling('pass')} />
+        <ActionButton
+          icon="close"
+          color={palette.pass}
+          size={28}
+          label="Skip this shift"
+          onPress={() => fling('pass')}
+        />
         {showSuper && (
           <ActionButton
             icon="star"
             color={palette.superlike}
             size={22}
             small
+            label="Super like this shift"
             onPress={() => fling('super')}
           />
         )}
-        <ActionButton icon="heart" color={palette.like} size={28} onPress={() => fling('like')} />
+        <ActionButton
+          icon="heart"
+          color={palette.like}
+          size={28}
+          label="I'm interested in this shift"
+          onPress={() => fling('like')}
+        />
       </View>
     </View>
   );
@@ -180,17 +193,22 @@ function ActionButton({
   color,
   size,
   small,
+  label,
   onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   color: string;
   size: number;
   small?: boolean;
+  /** Required: the button is an icon only, so this is its whole name. */
+  label: string;
   onPress: () => void;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       style={({ pressed }) => [
         styles.action,
         small && styles.actionSmall,

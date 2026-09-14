@@ -9,18 +9,27 @@ import { decode as decodeBase64 } from 'base64-arraybuffer';
 import { MAX_OFFERS_PER_BATCH, type Backend } from './backend';
 import { RESUME_BUCKET } from './config';
 import { getPayroll } from './getPayroll';
+import type { Payout } from './payouts';
 import type { PayrollStatus } from './payroll';
 import { sendOfferPush } from './push';
 import { getSupabase } from './supabaseClient';
 import { hasShiftEnded } from './util';
 import type {
   AcceptOfferResult,
+  AdminRecord,
+  AdminRecordKind,
+  AdminSnapshot,
   Account,
   Booking,
   Business,
+  EmployerTrainingModule,
+  Credential,
+  Impersonation,
   InterestedWorker,
   Match,
   Message,
+  ModuleContent,
+  NewModuleInput,
   Offer,
   OfferBatch,
   ResumeFile,
@@ -29,6 +38,7 @@ import type {
   Shift,
   SwipeDirection,
   SwipeResult,
+  TrainingModule,
   WorkerProfile,
 } from './types';
 
@@ -707,6 +717,126 @@ export class SupabaseBackend implements Backend {
       shift: row.shifts ? toShift(row.shifts) : undefined,
     }));
   }
+  /**
+   * Empty until the credentials table lands.
+   *
+   * Deliberately empty rather than throwing: an account with no training
+   * recorded is a real, ordinary state, and the profile should render it
+   * calmly. Once BIG-94 ships the schema this reads from it. Do NOT fall back
+   * to the demo seed here — showing a live worker badges they never earned
+   * would be a false record of training.
+   */
+  async listMyCredentials(): Promise<Credential[]> {
+    return [];
+  }
+
+  /** Empty until the modules table lands, for the same reason as above. */
+  async listTrainingCatalog(): Promise<TrainingModule[]> {
+    return [];
+  }
+
+  async getModuleContent(): Promise<ModuleContent | null> {
+    return null;
+  }
+
+  async completeModule(): Promise<Credential> {
+    throw new Error('Training is not available on the live backend yet.');
+  }
+
+  async listEmployerTraining(): Promise<EmployerTrainingModule[]> {
+    return [];
+  }
+
+  async adminCreateModule(): Promise<TrainingModule> {
+    throw new Error('Writing modules is not available on the live backend yet.');
+  }
+
+  async adminActAs(): Promise<Impersonation> {
+    throw new Error('Support access is not available on the live backend yet.');
+  }
+
+  async adminStopActingAs(): Promise<void> {}
+
+  async getActingAs(): Promise<Impersonation | null> {
+    return null;
+  }
+
+  async adminAccessLog(): Promise<Impersonation[]> {
+    return [];
+  }
+
+  async adminPayouts(): Promise<Payout[]> {
+    throw new Error('Payouts are not available on the live backend yet.');
+  }
+
+  async listCompletedBookings(): Promise<Booking[]> {
+    const id = await this.uid();
+    const { data, error } = await this.sb
+      .from('bookings')
+      .select('*, shifts(*, businesses(*))')
+      .eq('worker_id', id)
+      .eq('status', 'completed')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((row) => ({
+      ...toBooking(row),
+      shift: row.shifts ? toShift(row.shifts) : undefined,
+    }));
+  }
+  /**
+   * Deliberately unimplemented.
+   *
+   * Every read here runs as the signed-in user under row-level security, which
+   * is what keeps one worker from reading another's profile or résumé. An
+   * admin view needs the opposite, and doing that from the client would mean
+   * shipping a service-role key into the bundle — handing every user the
+   * ability to read the entire database.
+   *
+   * The real one belongs behind a server-side admin role with an audit trail.
+   */
+  async adminSnapshot(): Promise<AdminSnapshot> {
+    throw new Error(
+      'The back office is not available against the live backend yet. It needs a server-side admin role; see BIG-93.',
+    );
+  }
+
+  /** Refused for the same reason as `adminSnapshot`. */
+  async adminRecord(_kind: AdminRecordKind, _id: string): Promise<AdminRecord | null> {
+    throw new Error(
+      'The back office is not available against the live backend yet. It needs a server-side admin role; see BIG-93.',
+    );
+  }
+
+  async listTimesheets(): Promise<Booking[]> {
+    const id = await this.uid();
+    const { data, error } = await this.sb
+      .from('bookings')
+      .select('*, shifts(*, businesses(*)), worker_profiles(*)')
+      .eq('business_id', id)
+      .eq('status', 'confirmed')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? [])
+      .map((row) => ({
+        ...toBooking(row),
+        shift: row.shifts ? toShift(row.shifts) : undefined,
+        worker: row.worker_profiles ? toWorker(row.worker_profiles) : undefined,
+      }))
+      .filter((b) => b.shift && hasShiftEnded(b.shift));
+  }
+
+  async approveTimesheet(bookingId: string): Promise<void> {
+    const id = await this.uid();
+    const { error } = await this.sb
+      .from('bookings')
+      .update({ status: 'completed' })
+      .eq('id', bookingId)
+      .eq('business_id', id)
+      .eq('status', 'confirmed');
+    if (error) throw error;
+  }
+
+
 
   async registerPushToken(token: string): Promise<void> {
     const id = await this.uid();

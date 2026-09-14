@@ -1,6 +1,7 @@
 /** Shared UI primitives for Flexi. */
 
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import {
@@ -175,7 +176,15 @@ export function Chip({
   );
 }
 
-export function Avatar({ name, size = 56, url }: { name: string; size?: number; url?: string }) {
+export function Avatar({
+  name,
+  size = 56,
+  url,
+}: {
+  name: string;
+  size?: number;
+  url?: string;
+}) {
   const initials = name
     .split(' ')
     .map((p) => p[0])
@@ -183,6 +192,22 @@ export function Avatar({ name, size = 56, url }: { name: string; size?: number; 
     .slice(0, 2)
     .join('')
     .toUpperCase();
+
+  // A photo when we have one; the initials tile is the fallback, not the
+  // default. `Image` keeps its own cache, so a list of these does not refetch
+  // on every re-render.
+  if (url) {
+    return (
+      <Image
+        source={{ uri: url }}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
+        contentFit="cover"
+        transition={150}
+        accessibilityLabel={name}
+      />
+    );
+  }
+
   return (
     <LinearGradient
       colors={palette.gradientSoft}

@@ -4,14 +4,23 @@
  * Supabase credentials are configured.
  */
 
+import type { Payout } from './payouts';
 import type {
   AcceptOfferResult,
+  AdminRecord,
+  AdminRecordKind,
+  AdminSnapshot,
   Account,
   Booking,
   Business,
+  Credential,
+  EmployerTrainingModule,
+  Impersonation,
   InterestedWorker,
   Match,
   Message,
+  NewModuleInput,
+  ModuleContent,
   Offer,
   OfferBatch,
   PayrollStatus,
@@ -21,6 +30,7 @@ import type {
   Shift,
   SwipeDirection,
   SwipeResult,
+  TrainingModule,
   WorkerProfile,
 } from './types';
 
@@ -111,6 +121,111 @@ export interface Backend {
   declineOffer(offerId: string): Promise<void>;
   /** Confirmed bookings for the current worker, newest first. */
   listMyBookings(): Promise<Booking[]>;
+
+  /**
+   * Training credentials the current worker holds, in whatever order the
+   * store returns them — `summarise` in `lib/credentials` decides how they
+   * are ranked for display.
+   *
+   * Every credential is returned, lapsed ones included: the badge is a
+   * permanent record even when the clearance behind it has expired. See
+   * BIG-94.
+   */
+  listMyCredentials(): Promise<Credential[]>;
+
+  /**
+   * Every training module on offer, earned or not. The caller decides what to
+   * do with the ones already held — the catalogue does not hide them, because
+   * "you already have this" is useful information on a screen about what opens
+   * up more work.
+   */
+  listTrainingCatalog(): Promise<TrainingModule[]>;
+
+  /**
+   * The body of one module, or `null` when it has not been written yet — a
+   * published catalogue entry without content is a real state, not an error.
+   */
+  getModuleContent(moduleId: string): Promise<ModuleContent | null>;
+
+  /**
+   * Record a pass. Mints the permanent badge and, where the module's clearance
+   * expires, dates it from now.
+   *
+   * `minutes` is the worker's actual time in the module, which is paid working
+   * time. Passing twice does not mint a second badge — it refreshes the
+   * clearance on the one already held. See BIG-94.
+   */
+  completeModule(moduleId: string, minutes: number): Promise<Credential>;
+
+  /**
+   * The current employer's modules and who has passed each one.
+   *
+   * Portable by design: a worker who took the same training elsewhere is
+   * listed, marked with where they earned it. See `TrainingCompletion`.
+   */
+  listEmployerTraining(): Promise<EmployerTrainingModule[]>;
+
+  /**
+   * Publish a module from the back office. Cross-tenant like the rest of the
+   * admin surface — see `adminSnapshot` for why the live backend refuses.
+   */
+  adminCreateModule(input: NewModuleInput): Promise<TrainingModule>;
+
+  /**
+   * Open someone's account as Flexi support, so staff can see exactly what the
+   * user sees. Records who was opened, when, and why, before switching.
+   */
+  adminActAs(userId: string, reason: string): Promise<Impersonation>;
+
+  /** Close a support session and hand the app back to whoever was signed in. */
+  adminStopActingAs(): Promise<void>;
+
+  /** The open support session, if this device is inside one. */
+  getActingAs(): Promise<Impersonation | null>;
+
+  /** Every support session, newest first. Append-only. */
+  adminAccessLog(): Promise<Impersonation[]>;
+
+  /**
+   * Every booking as money: what the employer is charged, what the worker
+   * receives, and what is left once employer-side costs are met. Cross-tenant,
+   * like the rest of the admin surface.
+   */
+  adminPayouts(): Promise<Payout[]>;
+
+  /**
+   * Shifts this worker has already worked, newest first. Separate from
+   * `listMyBookings`, which is upcoming confirmed work — earnings are about
+   * what is done and paid.
+   */
+  listCompletedBookings(): Promise<Booking[]>;
+
+  /**
+   * Timesheets waiting on this employer: bookings on their own shifts that have
+   * ended and are still `confirmed`. Approving one is what releases the money,
+   * so this is the employer's half of "paid today".
+   */
+  listTimesheets(): Promise<Booking[]>;
+  /** Approve a worked shift, moving the booking to `completed`. */
+  approveTimesheet(bookingId: string): Promise<void>;
+  // ---- back office ----
+  /**
+   * A cross-tenant view of the whole marketplace, for the internal dashboard.
+   *
+   * Every other method on this interface is scoped to the caller. This one is
+   * not, so it is the one place that must never be reachable by a worker or an
+   * employer. The Supabase implementation refuses outright: reading every
+   * profile would mean bypassing the row-level security that makes résumés and
+   * worker records private, and that needs a real admin role and an audit
+   * trail rather than a client-side call.
+   */
+  adminSnapshot(): Promise<AdminSnapshot>;
+  /**
+   * One entity and everything that happened to it, for the back office. Same
+   * cross-tenant caveat as `adminSnapshot`. Null when the id is unknown.
+   */
+  adminRecord(kind: AdminRecordKind, id: string): Promise<AdminRecord | null>;
+
   /** Store an Expo push token for the signed-in user. */
   registerPushToken(token: string): Promise<void>;
 

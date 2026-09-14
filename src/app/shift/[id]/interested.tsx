@@ -6,11 +6,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, Button, Card, EmptyState, IconButton, Screen } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
 import { MAX_OFFERS_PER_BATCH } from '@/lib/backend';
+import { showAlert } from '@/components/AlertHost';
 import { useSession } from '@/lib/session';
 import type { InterestedWorker, Shift } from '@/lib/types';
 import { formatDate, formatRate, formatTimeRange } from '@/lib/util';
@@ -62,13 +63,13 @@ export default function InterestedQueue() {
     try {
       const batch = await backend.sendOffers(shift.id, selected);
       setSelected([]);
-      Alert.alert(
+      showAlert(
         'Offers sent',
         `${batch.offers.length} worker${batch.offers.length === 1 ? '' : 's'} notified. The first to accept books the shift.`,
         [{ text: 'Done', onPress: () => router.back() }],
       );
     } catch (e: any) {
-      Alert.alert('Could not send offers', e?.message ?? 'Something went wrong.');
+      showAlert('Could not send offers', e?.message ?? 'Something went wrong.');
     } finally {
       setSending(false);
     }
@@ -145,7 +146,7 @@ export default function InterestedQueue() {
                     accessibilityState={{ checked: on, disabled }}
                     accessibilityLabel={`${on ? 'Deselect' : 'Select'} ${worker.fullName}`}
                   >
-                    <Avatar name={worker.fullName} size={44} />
+                    <Avatar name={worker.fullName} size={44} url={worker.avatarUrl} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.name} numberOfLines={1}>
                         {worker.fullName}

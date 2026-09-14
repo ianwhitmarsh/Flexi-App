@@ -3,14 +3,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, Button, Card, Screen } from '@/components/ui';
 import { BusinessProfileForm } from '@/features/BusinessProfileForm';
+import { CredentialWall } from '@/features/CredentialWall';
 import { EmployerVoiceForm } from '@/features/EmployerVoiceForm';
 import { WorkerProfileForm } from '@/features/WorkerProfileForm';
 import { palette, radius } from '@/constants/theme';
 import type { PayrollStatus } from '@/lib/payroll';
+import { showAlert } from '@/components/AlertHost';
 import { useSession } from '@/lib/session';
 import { formatRate } from '@/lib/util';
 
@@ -48,7 +50,7 @@ export default function Profile() {
       await backend.refreshPayrollStatus();
       await refresh();
     } catch (e: any) {
-      Alert.alert('Could not start payroll setup', e?.message ?? 'Something went wrong.');
+      showAlert('Could not start payroll setup', e?.message ?? 'Something went wrong.');
     } finally {
       setPayrollBusy(false);
     }
@@ -63,7 +65,7 @@ export default function Profile() {
       // the signed URL that makes it readable is minted here and expires.
       const url = await backend.resolveResumeUrl(worker.resumeUrl);
       if (!url) {
-        Alert.alert('Résumé unavailable', 'This résumé could not be opened right now.');
+        showAlert('Résumé unavailable', 'This résumé could not be opened right now.');
         return;
       }
       if (url.startsWith('http')) {
@@ -72,13 +74,13 @@ export default function Profile() {
         await Linking.openURL(url);
       }
     } catch {
-      Alert.alert('Résumé', worker.resumeName ?? 'Saved résumé');
+      showAlert('Résumé', worker.resumeName ?? 'Saved résumé');
     }
   };
 
   const switchRole = () => {
     const other = isWorker ? 'business' : 'worker';
-    Alert.alert(
+    showAlert(
       `Switch to ${other === 'business' ? 'hiring' : 'finding shifts'}?`,
       'You can switch back anytime from your profile.',
       [
@@ -155,7 +157,7 @@ export default function Profile() {
     <Screen edges={['top']}>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         <LinearGradient colors={palette.gradient} locations={palette.gradientLocations} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.35 }} style={styles.banner}>
-          <Avatar name={displayName} size={84} />
+          <Avatar name={displayName} size={84} url={worker?.avatarUrl ?? business?.logoUrl} />
           <Text style={styles.name}>{displayName}</Text>
           <Text style={styles.role}>
             {isWorker ? worker?.headline || 'Worker' : `${business?.category ?? 'Business'} · ${business?.city ?? ''}`}
@@ -190,6 +192,8 @@ export default function Profile() {
             </Card>
           )}
 
+          {isWorker && worker && <CredentialWall />}
+
           {isWorker && worker && (
             <Card style={styles.card}>
               <Detail icon="location" label="City" value={worker.city || '—'} />
@@ -218,6 +222,21 @@ export default function Profile() {
               <Detail icon="location" label="City" value={business.city} />
               {business.contactName ? <Detail icon="person" label="Contact" value={business.contactName} /> : null}
               {business.about ? <Text style={styles.bio}>{business.about}</Text> : null}
+            </Card>
+          )}
+
+          {!isWorker && business && (
+            <Card style={styles.card}>
+              <Pressable onPress={() => router.push('/employer/training')} style={styles.trainingLink}>
+                <View style={styles.trainingIcon}>
+                  <Ionicons name="school" size={17} color={palette.primaryDeep} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.trainingTitle}>Training</Text>
+                  <Text style={styles.trainingSub}>Your modules, and who&apos;s cleared to clock in</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={17} color={palette.primary} />
+              </Pressable>
             </Card>
           )}
 
@@ -300,6 +319,17 @@ const styles = StyleSheet.create({
   detailLabel: { fontSize: 14, color: palette.textMuted, fontWeight: '600', width: 90 },
   detailValue: { fontSize: 14.5, color: palette.text, fontWeight: '700', flex: 1 },
   bio: { fontSize: 14.5, color: palette.textMuted, lineHeight: 21 },
+  trainingLink: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  trainingIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: palette.tintPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trainingTitle: { fontSize: 14.5, fontWeight: '800', color: palette.primaryDeep },
+  trainingSub: { fontSize: 12.5, color: palette.textMuted, marginTop: 1 },
   chipTitle: { fontSize: 12, fontWeight: '800', color: palette.textFaint, textTransform: 'uppercase', letterSpacing: 0.5 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: { backgroundColor: palette.chipBg, paddingHorizontal: 11, paddingVertical: 6, borderRadius: radius.pill },

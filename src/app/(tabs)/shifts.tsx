@@ -6,10 +6,10 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { Button, Card, EmptyState, Screen } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
 import { useSession } from '@/lib/session';
-import type { Shift, ShiftStatus } from '@/lib/types';
-import { formatDate, formatRate, formatTimeRange, hasShiftEnded } from '@/lib/util';
+import type { Booking, Shift, ShiftStatus } from '@/lib/types';
+import { formatDate, formatRate, formatTimeRange, hasShiftEnded, shiftStartsAt } from '@/lib/util';
 
-export default function MyShifts() {
+function EmployerShifts() {
   const router = useRouter();
   const { backend } = useSession();
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -19,6 +19,10 @@ export default function MyShifts() {
     setLoading(true);
     try {
       setShifts(await backend.myShifts());
+    } catch {
+      // The session can vanish under a mounted screen — signing out, or Flexi
+      // support leaving an account. There is nothing to show and nobody to
+      // tell; the gate is already redirecting.
     } finally {
       setLoading(false);
     }
@@ -116,6 +120,122 @@ export default function MyShifts() {
   );
 }
 
+
+/**
+ * The worker's side of My Shifts: work they have been booked on and have not
+ * done yet.
+ *
+ * Deliberately upcoming-only. Finished shifts belong to Earnings, where the
+ * question is what you were paid; here the question is where you have to be.
+ */
+function WorkerShifts() {
+  const router = useRouter();
+  const { backend } = useSession();
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const rows = await backend.listMyBookings();
+      setBookings(
+        rows
+          .filter((b) => b.shift && !hasShiftEnded(b.shift))
+          .sort((a, b) => shiftStartsAt(a.shift!).getTime() - shiftStartsAt(b.shift!).getTime()),
+      );
+    } catch {
+      // The session can vanish under a mounted screen — signing out, or Flexi
+      // support leaving an account. There is nothing to show and nobody to
+      // tell; the gate is already redirecting.
+    } finally {
+      setLoading(false);
+    }
+  }, [backend]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  return (
+    <Screen edges={['top']}>
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.title}>My Shifts</Text>
+          <Text style={styles.subtitle}>Work you&apos;re booked on</Text>
+        </View>
+      </View>
+
+      {loading ? (
+        <View style={styles.loading}>
+          <ActivityIndicator size="large" color={palette.primary} />
+        </View>
+      ) : bookings.length === 0 ? (
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          <EmptyState
+            icon="calendar-outline"
+            title="Nothing booked yet"
+            subtitle="Accept an offer and the shift shows up here with the time and address."
+          />
+          <Button
+            title="Find shifts"
+            icon="flame"
+            onPress={() => router.push('/')}
+            style={styles.cta}
+          />
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+          {bookings.map((b) => {
+            const s = b.shift!;
+            return (
+              <Card key={b.id} style={styles.shiftCard}>
+                <View style={styles.shiftTop}>
+                  <Text style={styles.shiftTitle} numberOfLines={1}>
+                    {s.title}
+                  </Text>
+                  <View style={styles.bookedPill}>
+                    <Ionicons name="checkmark-circle" size={12} color={palette.likeDeep} />
+                    <Text style={styles.bookedPillText}>Booked</Text>
+                  </View>
+                </View>
+                <Text style={styles.pay}>
+                  {formatRate(s.payRateCents)}/{s.payType} · {s.business?.companyName ?? s.role}
+                </Text>
+                <View style={styles.metaRow}>
+                  <Ionicons name="calendar" size={14} color={palette.textMuted} />
+                  <Text style={styles.meta}>{formatDate(s.date)}</Text>
+                  <Ionicons name="time" size={14} color={palette.textMuted} style={{ marginLeft: 8 }} />
+                  <Text style={styles.meta}>{formatTimeRange(s.startTime, s.endTime)}</Text>
+                </View>
+                {s.location ? (
+                  <View style={styles.metaRow}>
+                    <Ionicons name="location" size={14} color={palette.textMuted} />
+                    <Text style={styles.meta} numberOfLines={1}>
+                      {s.location}
+                    </Text>
+                  </View>
+                ) : null}
+              </Card>
+            );
+          })}
+        </ScrollView>
+      )}
+    </Screen>
+  );
+}
+
+/**
+ * One tab, two meanings: an employer manages postings, a worker sees the work
+ * they are committed to. Split into two components so neither carries the
+ * other's hooks.
+ */
+export default function MyShifts() {
+  const { account } = useSession();
+  return account?.role === 'business' ? <EmployerShifts /> : <WorkerShifts />;
+}
+
 const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
@@ -165,6 +285,16 @@ const styles = StyleSheet.create({
   raceText: { fontSize: 11.5, fontWeight: '800', color: palette.primaryDeep },
   interestedBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
   interestedText: { fontSize: 13.5, color: palette.primary, fontWeight: '800', flex: 1 },
+  bookedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: palette.tintLike,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  bookedPillText: { fontSize: 11.5, fontWeight: '800', color: palette.likeDeep },
   closeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
   closeText: { fontSize: 13.5, color: palette.textMuted, fontWeight: '700' },
 });

@@ -104,7 +104,7 @@ describe('fill mode', () => {
   it('seeds demo shifts as race, the mode the app actually runs', async () => {
     await AsyncStorage.clear();
     const backend = new MockBackend();
-    await backend.signIn('biz_bluebottle@demo.flexi', 'demo');
+    await backend.signIn('biz_coffee@demo.flexi', 'demo');
 
     const shifts = await backend.myShifts();
     expect(shifts.length).toBeGreaterThan(0);
