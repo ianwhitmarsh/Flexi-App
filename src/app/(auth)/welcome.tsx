@@ -33,6 +33,9 @@ export default function Welcome() {
           variant="secondary"
           onPress={() => router.push('/(auth)/sign-in')}
         />
+        <Pressable onPress={() => router.push('/interest')} hitSlop={8}>
+          <Text style={styles.earlyAccess}>Not ready to sign up? Get early access &rsaquo;</Text>
+        </Pressable>
         {/* Outside the demo-mode conditional on purpose: the agreements have
             to be reachable without an account in every build. */}
         <Pressable onPress={() => router.push('/legal')} hitSlop={8}>
@@ -91,6 +94,13 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   actions: { paddingHorizontal: 24, paddingBottom: 16, gap: 12 },
+  earlyAccess: {
+    color: palette.primaryDeep,
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginTop: 2,
+  },
   legalLink: {
     color: palette.textSecondary,
     fontSize: 13,

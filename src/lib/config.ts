@@ -25,3 +25,16 @@ export const RESUME_BUCKET = 'resumes';
 export const PAYROLL_PROVIDER = process.env.EXPO_PUBLIC_PAYROLL_PROVIDER ?? '';
 
 export const isPayrollConfigured = PAYROLL_PROVIDER.length > 0;
+
+/**
+ * GoHighLevel inbound-webhook URL for early-interest leads from the public
+ * site. Create it in GHL under Automation → Workflows → Inbound Webhook.
+ *
+ * `EXPO_PUBLIC_` is correct here and nowhere near it. A GHL inbound webhook is
+ * write-only: it accepts a lead and returns nothing, so shipping the URL in the
+ * bundle risks junk submissions, not data. A GHL *API key* reads the whole CRM
+ * and must never carry this prefix.
+ */
+export const GHL_WEBHOOK_URL = process.env.EXPO_PUBLIC_GHL_WEBHOOK_URL ?? '';
+
+export const isLeadCaptureConfigured = GHL_WEBHOOK_URL.startsWith('https://');

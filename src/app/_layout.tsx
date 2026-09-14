@@ -62,6 +62,10 @@ function AuthGate() {
     // one — and a real deployment needs its own admin auth before this route
     // is exposed anywhere public. See BIG-93.
     if (root === 'admin') return;
+    // Early-interest capture is a public marketing page. Campaigns link
+    // straight to /interest, so it has to survive the signed-out gate the
+    // same way the legal documents do.
+    if (root === 'interest') return;
 
     if (!account) {
       if (!inAuth) router.replace('/(auth)/welcome');
@@ -113,6 +117,7 @@ function AuthGate() {
       <Stack.Screen name="training/index" />
       <Stack.Screen name="training/[id]" />
       <Stack.Screen name="employer/training" />
+      <Stack.Screen name="interest" />
       <Stack.Screen name="legal/index" />
       <Stack.Screen name="legal/[doc]" />
     </Stack>
