@@ -2,26 +2,14 @@
 
 ## Open it
 
-In **Expo Go**, scan the QR or enter the URL:
+**On an iPhone:** install the TestFlight build (see *Building for iOS* in the
+README). It runs the same demo data, fully offline once the worker photographs
+have loaded.
 
-```
-exp://xdwi30o-anonymous-8100.exp.direct
-```
+**In the browser, no phone needed:** `npm start`, then `http://localhost:8099`.
 
-The tunnel is served from this Mac. It must stay awake with the
-`expo start --tunnel` process running. If the URL stops working, restart it:
-
-```bash
-npx expo start --tunnel --port 8100
-```
-
-The public host changes on restart. Read the new one from:
-
-```bash
-curl -s http://127.0.0.1:4040/api/tunnels | python3 -c "import sys,json;print(json.load(sys.stdin)['tunnels'][0]['public_url'])"
-```
-
-Browser fallback, no phone needed: `npm start`, then `http://localhost:8099`.
+**In Expo Go:** only if your installed Expo Go supports SDK 58. Start the dev
+server with `npx expo start --tunnel` and scan the QR code it prints.
 
 ## Accounts
 
@@ -71,14 +59,12 @@ moment in the demo.
 
 ## Resetting between runs
 
-In the browser console:
-
-```js
-localStorage.clear(); location.reload()
-```
-
+**Profile → Reset demo data.** It works on a phone, keeps you signed in as the
+seeded account you were using, and redates the upcoming shifts from today.
 Mia's timesheet goes back to unapproved, offers clear, and Jordan's history
 returns.
+
+In a browser you can also run `localStorage.clear(); location.reload()`.
 
 ## What to say when asked
 
@@ -96,6 +82,11 @@ freshly signed-up worker and the app blocks the booking.
 
 ## Known gaps, if pressed
 
-- No push notifications yet — needs an EAS project id.
-- The employer sees a phone app; there is no desktop dashboard.
-- Live Supabase backend is unverified; this demo runs on the mock.
+- Push notifications need a real build: the EAS project now exists, but Expo
+  Go cannot receive them.
+- Training, the back office and payouts run on the demo backend only; the
+  live Supabase backend refuses them.
+- Payout figures are estimates — real withholding comes from the payroll
+  provider, which is not wired up.
+- The `/admin` passcode is checked in the app, not on a server. Do not put
+  real people's data behind it.
