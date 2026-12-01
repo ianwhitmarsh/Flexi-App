@@ -1,35 +1,11 @@
 /**
  * Design tokens for Flexi.
  *
- * `Colors` powers the themed primitives (light/dark aware). `palette`, `radius`,
- * `shadow`, and `Spacing` are fixed brand tokens used directly by screens — the
- * app is designed light-first for a consistent swipe-deck look.
+ * Dark-only, matching the marketing site: `palette`, `radius`, `shadow`,
+ * `hairline` and `Spacing` are fixed brand tokens used directly by screens.
+ * There is deliberately no light scheme — `userInterfaceStyle` is pinned to
+ * dark in app.json, so a device set to light never gets a half-light UI.
  */
-
-import '@/global.css';
-
-import { Platform } from 'react-native';
-
-/**
- * The app is dark-only, matching the Flexi marketing site, so both schemes
- * resolve to the same values — a device set to light must not produce a
- * half-light UI.
- */
-const scheme = {
-  text: '#F2F3F8',
-  background: '#0D0F1D',
-  backgroundElement: '#151827',
-  backgroundSelected: '#1B1F31',
-  textSecondary: '#C9CCDD',
-  border: 'rgba(255,255,255,0.07)',
-} as const;
-
-export const Colors = {
-  light: scheme,
-  dark: scheme,
-} as const;
-
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
 /**
  * Fixed brand palette — used directly across screens.
@@ -105,16 +81,6 @@ export const palette = {
   shadow: '#000000',
 } as const;
 
-export const Fonts = Platform.select({
-  ios: { sans: 'system-ui', serif: 'ui-serif', rounded: 'ui-rounded', mono: 'ui-monospace' },
-  default: { sans: 'normal', serif: 'serif', rounded: 'normal', mono: 'monospace' },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-})!;
 
 export const Spacing = {
   half: 2,
@@ -172,5 +138,3 @@ export const hairline = {
   borderColor: palette.border,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;

@@ -45,6 +45,9 @@ export default function WorkerDetail() {
       ]);
       setWorker(profile);
       setRows(interested);
+    } catch {
+      // Falls through to the screen's own not-found state rather than an
+      // unhandled rejection out of a focus effect.
     } finally {
       setLoading(false);
     }

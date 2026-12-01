@@ -262,6 +262,35 @@ export default function Profile() {
             onPress={switchRole}
           />
 
+          {!isLive && (
+            <Button
+              title="Reset demo data"
+              variant="ghost"
+              icon="refresh"
+              onPress={() =>
+                showAlert(
+                  'Reset the demo?',
+                  'Every change you have made is thrown away and the demo starts fresh, with upcoming shifts dated from today.',
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Reset',
+                      style: 'destructive',
+                      onPress: async () => {
+                        try {
+                          await backend.resetDemoData();
+                          await refresh();
+                        } catch (e: any) {
+                          showAlert('Could not reset', e?.message ?? 'Something went wrong.');
+                        }
+                      },
+                    },
+                  ],
+                )
+              }
+            />
+          )}
+
           <Pressable onPress={signOut} style={styles.signOut}>
             <Ionicons name="log-out-outline" size={18} color={palette.pass} />
             <Text style={styles.signOutText}>Sign out</Text>

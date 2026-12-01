@@ -13,6 +13,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Card, EmptyState, Screen } from '@/components/ui';
+import { refreshControl, useRefresh } from '@/components/Refresh';
 import { palette, radius } from '@/constants/theme';
 import { report, summarise } from '@/lib/earnings';
 import { useSession } from '@/lib/session';
@@ -72,7 +73,6 @@ export default function Earnings() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       setBookings(await backend.listCompletedBookings());
     } catch {
@@ -89,6 +89,7 @@ export default function Earnings() {
       load();
     }, [load]),
   );
+  const refresh = useRefresh(load);
 
   const summary = useMemo(() => summarise(bookings), [bookings]);
   const stats = useMemo(() => report(bookings), [bookings]);
@@ -115,7 +116,9 @@ export default function Earnings() {
           />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          refreshControl={refreshControl(refresh)}
+          contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
           <View style={styles.hero}>
             <Text style={styles.heroLabel}>Paid today</Text>
             <Text style={styles.heroAmount}>{money(summary.todayCents)}</Text>

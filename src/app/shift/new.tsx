@@ -17,7 +17,7 @@ import { palette, radius } from '@/constants/theme';
 import { SHIFT_ROLES } from '@/lib/constants';
 import { useSession } from '@/lib/session';
 import type { FillMode } from '@/lib/types';
-import { deviceTimezone, dollarsToCents, formatDate } from '@/lib/util';
+import { addDaysISO, deviceTimezone, dollarsToCents, formatDate, localDateISO } from '@/lib/util';
 
 /**
  * `standard` is shown but not selectable: one-at-a-time exclusive offers with
@@ -42,17 +42,18 @@ const FILL_MODES: { value: FillMode; label: string; hint: string; available: boo
   },
 ];
 
-/** Next 7 calendar days as selectable chips. */
+/**
+ * Next 7 calendar days as selectable chips, in the employer's own zone — the
+ * same zone the shift is saved in. Built from the local date rather than
+ * `toISOString()`, which is UTC and made "Today" mean tomorrow every evening.
+ */
 function useDayOptions() {
   return useMemo(() => {
-    const days: { iso: string; label: string }[] = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() + i);
-      const iso = d.toISOString().slice(0, 10);
-      days.push({ iso, label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : formatDate(iso) });
-    }
-    return days;
+    const today = localDateISO(new Date(), deviceTimezone());
+    return Array.from({ length: 7 }, (_, i) => {
+      const iso = addDaysISO(today, i);
+      return { iso, label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : formatDate(iso) };
+    });
   }, []);
 }
 

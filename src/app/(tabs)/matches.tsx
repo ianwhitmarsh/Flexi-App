@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { refreshControl, useRefresh } from '@/components/Refresh';
 import { palette } from '@/constants/theme';
 import { useSession } from '@/lib/session';
 import type { Match } from '@/lib/types';
@@ -17,7 +18,6 @@ export default function Matches() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       setMatches(await backend.listMatches());
     } catch {
@@ -34,6 +34,7 @@ export default function Matches() {
       load();
     }, [load]),
   );
+  const refresh = useRefresh(load);
 
   const counterpartName = (m: Match) =>
     isWorker ? m.business?.companyName ?? m.shift?.business?.companyName ?? 'Business' : m.worker?.fullName ?? 'Worker';
@@ -65,7 +66,9 @@ export default function Matches() {
           />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          refreshControl={refreshControl(refresh)}
+          contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
           {matches.map((m) => (
             <Pressable
               key={m.id}

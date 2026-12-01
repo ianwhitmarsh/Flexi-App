@@ -8,6 +8,7 @@ import { InterestSentModal } from '@/components/InterestSentModal';
 import { OfferCard } from '@/components/OfferCard';
 import { SwipeDeck, type SwipeDir } from '@/components/SwipeDeck';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
+import { refreshControl, useRefresh } from '@/components/Refresh';
 import { palette, radius } from '@/constants/theme';
 import { PAYROLL_NOT_READY_MESSAGE } from '@/lib/payroll';
 import { showAlert } from '@/components/AlertHost';
@@ -40,7 +41,6 @@ export default function Discover() {
   const [thread, setThread] = useState<Match | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       if (role === 'business') {
         setInterested(await backend.listInterested());
@@ -68,12 +68,21 @@ export default function Discover() {
       load();
     }, [load]),
   );
+  const refresh = useRefresh(load);
 
   const groups = useMemo(() => groupByShift(interested), [interested]);
 
   const onShiftSwipe = async (shift: Shift, dir: SwipeDir) => {
-    const res = await backend.swipeShift(shift.id, dir);
-    if (res.interested && res.thread) setThread(res.thread);
+    try {
+      const res = await backend.swipeShift(shift.id, dir);
+      if (res.interested && res.thread) setThread(res.thread);
+    } catch {
+      // The card has already animated off, so the swipe looks done. Say it
+      // wasn't, rather than letting a right-swipe vanish on a bad connection.
+      if (dir !== 'pass') {
+        showAlert("That didn't go through", `We couldn't register your interest in ${shift.title}. Refresh to see it again.`);
+      }
+    }
   };
 
   const acceptOffer = async (offer: Offer) => {
@@ -124,7 +133,7 @@ export default function Discover() {
 
   const messageWorker = (card: InterestedWorker) => {
     if (card.threadId) router.push(`/match/${card.threadId}`);
-    else showAlert('No conversation yet', 'This conversation could not be opened. Pull to refresh and try again.');
+    else showAlert('No conversation yet', 'This conversation could not be opened. Pull down to refresh and try again.');
   };
 
   return (
@@ -195,7 +204,9 @@ export default function Discover() {
               />
             </View>
           ) : (
-            <ScrollView contentContainerStyle={styles.groupList} showsVerticalScrollIndicator={false}>
+            <ScrollView
+          refreshControl={refreshControl(refresh)}
+          contentContainerStyle={styles.groupList} showsVerticalScrollIndicator={false}>
               {groups.map(({ shift, rows }) => (
                 <View key={shift.id} style={styles.group}>
                   <View style={styles.groupHeader}>

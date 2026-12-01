@@ -86,6 +86,18 @@ describe('payoutFor', () => {
     expect(p.status).toBe('held');
   });
 
+  /**
+   * The suite's clock is 2026-07-27 12:00Z. A shift tonight from 22:00 to
+   * 02:00 ends tomorrow morning. Reading "${date}T${endTime}" naively put its
+   * end at 02:00 *this* morning — already past — so tonight's shift showed as
+   * worked and waiting on approval before anyone had turned up.
+   */
+  it('keeps an overnight shift held until it really ends', () => {
+    const tonight = shift({ date: '2026-07-27', startTime: '22:00', endTime: '02:00' });
+    const p = payoutFor(booking({ status: 'confirmed' }), tonight, ready, 'Lone Star');
+    expect(p.status).toBe('held');
+  });
+
   it('waits on approval once the shift has ended', () => {
     const p = payoutFor(booking({ status: 'confirmed' }), shift(), ready, 'Lone Star');
     expect(p.status).toBe('pending_approval');

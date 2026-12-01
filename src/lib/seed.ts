@@ -18,6 +18,7 @@ import type {
   TrainingModule,
   WorkerProfile,
 } from './types';
+import { addDaysISO, localDateISO } from './util';
 
 /** Austin's zone. Every seeded shift's wall-clock time is local to it. */
 const TZ = 'America/Chicago';
@@ -76,17 +77,11 @@ export const SEED_BUSINESSES: Business[] = [
   },
 ];
 
-const ago = (offsetDays: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() - offsetDays);
-  return d.toISOString().slice(0, 10);
-};
+// Relative to the device's calendar date, not UTC's — otherwise "today's"
+// seeded shift is tomorrow's for anyone opening the demo in an evening.
+const ago = (offsetDays: number) => addDaysISO(localDateISO(), -offsetDays);
 
-const soon = (offsetDays: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
-};
+const soon = (offsetDays: number) => addDaysISO(localDateISO(), offsetDays);
 
 const now = new Date().toISOString();
 

@@ -194,6 +194,15 @@ export interface Backend {
   adminPayouts(): Promise<Payout[]>;
 
   /**
+   * Throw away every local change and reseed the demo. Demo backend only.
+   *
+   * Exists because a phone has no browser console: the demo stores its data on
+   * the device and seeds relative dates, so after a few weeks "upcoming" shifts
+   * are in the past and there was no way to get a fresh set back.
+   */
+  resetDemoData(): Promise<void>;
+
+  /**
    * Shifts this worker has already worked, newest first. Separate from
    * `listMyBookings`, which is upcoming confirmed work — earnings are about
    * what is done and paid.

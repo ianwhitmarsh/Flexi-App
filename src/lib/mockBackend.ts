@@ -62,7 +62,7 @@ import type {
 } from './types';
 import { shiftHours } from './earnings';
 import { payoutFor, type Payout } from './payouts';
-import { hasShiftEnded, shiftEndsAt, shiftStartsAt, uid } from './util';
+import { hasShiftEnded, localDateISO, shiftEndsAt, shiftStartsAt, uid } from './util';
 
 interface StoredAccount {
   userId: string;
@@ -946,11 +946,13 @@ export class MockBackend implements Backend {
     const module = this.data.modules.find((m) => m.id === moduleId);
     if (!module) throw new Error('That module no longer exists.');
 
+    // The worker's calendar date, not UTC's — see `localDateISO`.
+    const today = localDateISO();
     const clearsUntil = module.clearanceMonths
       ? (() => {
           const d = new Date();
           d.setMonth(d.getMonth() + module.clearanceMonths!);
-          return d.toISOString().slice(0, 10);
+          return localDateISO(d);
         })()
       : undefined;
 
@@ -972,7 +974,7 @@ export class MockBackend implements Backend {
       name: module.name,
       kind: module.kind,
       issuerName: module.issuerName,
-      earnedAt: new Date().toISOString().slice(0, 10),
+      earnedAt: today,
       clearsUntil,
       minutes,
     };
@@ -1124,6 +1126,20 @@ export class MockBackend implements Backend {
       })
       .filter((p): p is Payout => p !== null)
       .sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  async resetDemoData(): Promise<void> {
+    await this.load();
+    const keep = this.currentUserId;
+    await AsyncStorage.multiRemove([DB_KEY, ACTING_KEY]);
+    this.db = null;
+    this.loaded = false;
+    await this.load();
+    // Stay signed in when the account is part of the seed — resetting as
+    // Jordan should leave you as Jordan with fresh data, not on the welcome
+    // screen. An account created during the demo no longer exists, so that
+    // one is signed out.
+    await this.setSession(keep && this.data.accounts[keep] ? keep : null);
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

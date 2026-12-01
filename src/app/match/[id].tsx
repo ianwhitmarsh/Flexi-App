@@ -31,6 +31,9 @@ export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  /** Bumped to retry the initial load. */
+  const [attempt, setAttempt] = useState(0);
   /** Hides the opener for this visit without recording a discard. */
   const [openerHidden, setOpenerHidden] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -41,16 +44,30 @@ export default function Chat() {
 
   useEffect(() => {
     if (!id) return;
+    // Two things this guards against. Leaving before the load finishes used to
+    // run the cleanup while `unsub` was still the no-op, then subscribe anyway
+    // — a realtime channel nobody ever closed. And a failed load left
+    // `loading` true for good: a spinner with nothing behind it.
+    let active = true;
     let unsub = () => {};
     (async () => {
-      const [mt, msgs] = await Promise.all([backend.getMatch(id), backend.listMessages(id)]);
-      setMatch(mt);
-      setMessages(msgs);
-      setLoading(false);
-      unsub = backend.subscribeMessages(id, append);
+      try {
+        const [mt, msgs] = await Promise.all([backend.getMatch(id), backend.listMessages(id)]);
+        if (!active) return;
+        setMatch(mt);
+        setMessages(msgs);
+        unsub = backend.subscribeMessages(id, append);
+      } catch {
+        if (active) setLoadFailed(true);
+      } finally {
+        if (active) setLoading(false);
+      }
     })();
-    return () => unsub();
-  }, [id, backend, append]);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [id, backend, append, attempt]);
 
   useEffect(() => {
     const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
@@ -169,6 +186,21 @@ export default function Chat() {
         <View style={styles.loading}>
           <ActivityIndicator size="large" color={palette.primary} />
         </View>
+      ) : loadFailed ? (
+        <View style={styles.loading}>
+          <Text style={styles.failedText}>This conversation couldn&apos;t be loaded.</Text>
+          <Pressable
+            onPress={() => {
+              setLoadFailed(false);
+              setLoading(true);
+              setAttempt((n) => n + 1);
+            }}
+            style={styles.retry}
+            accessibilityRole="button"
+          >
+            <Text style={styles.retryText}>Try again</Text>
+          </Pressable>
+        </View>
       ) : (
         <KeyboardAvoidingView
           style={{ flex: 1 }}
@@ -274,6 +306,15 @@ const styles = StyleSheet.create({
   headerName: { fontSize: 16, fontWeight: '800', color: palette.text },
   headerShift: { fontSize: 12.5, color: palette.primaryDeep, fontWeight: '700' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  failedText: { fontSize: 15, color: palette.textMuted, textAlign: 'center' },
+  retry: {
+    marginTop: 14,
+    backgroundColor: palette.tintPrimary,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: radius.pill,
+  },
+  retryText: { fontSize: 14, fontWeight: '800', color: palette.primaryDeep },
   messages: { padding: 16, gap: 8 },
   contextCard: {
     backgroundColor: palette.card,

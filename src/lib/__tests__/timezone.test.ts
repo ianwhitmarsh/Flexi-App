@@ -10,7 +10,7 @@
  * than agreeing with itself.
  */
 
-import { hasShiftEnded, shiftEndsAt, shiftStartsAt } from '../util';
+import { addDaysISO, hasShiftEnded, localDateISO, shiftEndsAt, shiftStartsAt } from '../util';
 
 /** `Date.UTC` in a form that reads like the instant being asserted. */
 const utc = (iso: string) => new Date(iso).getTime();
@@ -205,5 +205,47 @@ describe('comparing across zones', () => {
       shiftStartsAt(pacific).getTime() < shiftEndsAt(eastern).getTime() &&
       shiftEndsAt(pacific).getTime() > shiftStartsAt(eastern).getTime();
     expect(overlaps).toBe(true);
+  });
+});
+
+/**
+ * Calendar dates — "what day is it" — as opposed to instants.
+ *
+ * The shift form used `toISOString().slice(0, 10)`, which is the UTC date. In
+ * Austin after 6pm (7pm in winter) UTC has already rolled over, so an employer
+ * posting a shift for "Today" in the evening got tomorrow's date.
+ */
+describe('calendar dates', () => {
+  // 2026-07-28 01:30Z is 2026-07-27 20:30 in Chicago: evening, still the 27th.
+  const evening = new Date('2026-07-28T01:30:00Z');
+
+  it("gives a zone's own date, not UTC's, in the evening", () => {
+    expect(localDateISO(evening, 'America/Chicago')).toBe('2026-07-27');
+  });
+
+  it('agrees with UTC when the zone is UTC', () => {
+    expect(localDateISO(evening, 'UTC')).toBe('2026-07-28');
+  });
+
+  it("is the zone's date ahead of UTC too", () => {
+    // 2026-07-27 20:30Z is already the 28th in Tokyo.
+    expect(localDateISO(new Date('2026-07-27T20:30:00Z'), 'Asia/Tokyo')).toBe('2026-07-28');
+  });
+
+  it('falls back to the device zone rather than throwing on a bad zone', () => {
+    expect(localDateISO(evening, 'Not/AZone')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('adds whole calendar days, across month and year ends', () => {
+    expect(addDaysISO('2026-07-27', 1)).toBe('2026-07-28');
+    expect(addDaysISO('2026-07-31', 1)).toBe('2026-08-01');
+    expect(addDaysISO('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDaysISO('2027-01-01', -1)).toBe('2026-12-31');
+  });
+
+  it('is unaffected by DST transitions, which are not 24-hour days', () => {
+    // US clocks go back on 2026-11-01. Calendar arithmetic must not drift.
+    expect(addDaysISO('2026-10-31', 1)).toBe('2026-11-01');
+    expect(addDaysISO('2026-11-01', 1)).toBe('2026-11-02');
   });
 });

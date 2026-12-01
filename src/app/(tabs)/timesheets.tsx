@@ -15,6 +15,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 
 import { showAlert } from '@/components/AlertHost';
 import { Avatar, Button, Card, EmptyState, Screen } from '@/components/ui';
+import { refreshControl, useRefresh } from '@/components/Refresh';
 import { palette, radius } from '@/constants/theme';
 import { shiftHours } from '@/lib/earnings';
 import { useSession } from '@/lib/session';
@@ -30,7 +31,6 @@ export default function Timesheets() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       setRows(await backend.listTimesheets());
     } catch {
@@ -47,6 +47,7 @@ export default function Timesheets() {
       load();
     }, [load]),
   );
+  const refresh = useRefresh(load);
 
   const total = useMemo(
     () =>
@@ -93,7 +94,9 @@ export default function Timesheets() {
           />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          refreshControl={refreshControl(refresh)}
+          contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
           <View style={styles.banner}>
             <Ionicons name="time" size={16} color={palette.flare} />
             <Text style={styles.bannerText}>

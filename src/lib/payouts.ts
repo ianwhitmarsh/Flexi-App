@@ -22,6 +22,7 @@
 
 import type { Booking, PayrollStatus, Shift } from './types';
 import { shiftHours } from './earnings';
+import { hasShiftEnded } from './util';
 
 /**
  * Rates, all as a fraction of gross wages unless noted.
@@ -147,11 +148,10 @@ function statusOf(
   // that is worth showing as its own state rather than as a generic delay —
   // it is fixable, and somebody has to go and fix it.
   if (payrollStatus !== 'ready') return 'blocked';
-  return hasEnded(shift) ? 'pending_approval' : 'held';
-}
-
-function hasEnded(shift: Shift): boolean {
-  return new Date(`${shift.date}T${shift.endTime}:00`).getTime() < Date.now();
+  // The shared check, not a local parse: it honours the shift's own zone and
+  // rolls an overnight end (22:00–02:00) into the next day. A naive
+  // `${date}T${endTime}` read the 02:00 end as *before* the start.
+  return hasShiftEnded(shift) ? 'pending_approval' : 'held';
 }
 
 export interface PayoutTotals {

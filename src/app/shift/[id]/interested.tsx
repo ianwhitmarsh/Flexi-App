@@ -36,6 +36,9 @@ export default function InterestedQueue() {
       ]);
       setShift(mine.find((s) => s.id === id) ?? null);
       setCards(interested);
+    } catch {
+      // Falls through to the screen's own not-found state rather than an
+      // unhandled rejection out of a focus effect.
     } finally {
       setLoading(false);
     }

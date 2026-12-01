@@ -13,7 +13,7 @@ import type { Payout } from './payouts';
 import type { PayrollStatus } from './payroll';
 import { sendOfferPush } from './push';
 import { getSupabase } from './supabaseClient';
-import { hasShiftEnded } from './util';
+import { addDaysISO, hasShiftEnded, localDateISO } from './util';
 import type {
   AcceptOfferResult,
   AdminRecord,
@@ -363,13 +363,16 @@ export class SupabaseBackend implements Backend {
     // than today so an overnight shift that started yesterday and runs past
     // midnight survives. `hasShiftEnded` then decides precisely, because the
     // end time is wall clock and not something PostgREST can compare.
-    const floor = new Date();
-    floor.setDate(floor.getDate() - 1);
+    //
+    // Built from the local calendar date: `toISOString()` is UTC, which in the
+    // evening is already tomorrow — turning "yesterday" into "today" and
+    // dropping exactly the overnight shifts this floor exists to keep.
+    const floor = addDaysISO(localDateISO(), -1);
     const { data, error } = await this.sb
       .from('shifts')
       .select('*, businesses(*)')
       .eq('status', 'open')
-      .gte('date', floor.toISOString().slice(0, 10))
+      .gte('date', floor)
       .order('created_at', { ascending: false });
     if (error) throw error;
     return (data ?? [])
@@ -767,6 +770,10 @@ export class SupabaseBackend implements Backend {
 
   async adminPayouts(): Promise<Payout[]> {
     throw new Error('Payouts are not available on the live backend yet.');
+  }
+
+  async resetDemoData(): Promise<void> {
+    throw new Error('There is no demo data to reset on the live backend.');
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

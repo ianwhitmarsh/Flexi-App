@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button, Card, EmptyState, Screen } from '@/components/ui';
+import { refreshControl, useRefresh } from '@/components/Refresh';
 import { palette, radius } from '@/constants/theme';
 import { useSession } from '@/lib/session';
 import type { Booking, Shift, ShiftStatus } from '@/lib/types';
@@ -16,7 +17,6 @@ function EmployerShifts() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       setShifts(await backend.myShifts());
     } catch {
@@ -33,6 +33,7 @@ function EmployerShifts() {
       load();
     }, [load]),
   );
+  const refresh = useRefresh(load);
 
   const close = async (id: string) => {
     await backend.closeShift(id);
@@ -65,7 +66,9 @@ function EmployerShifts() {
           <Button title="Post a shift" icon="add-circle" onPress={() => router.push('/shift/new')} style={styles.cta} />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          refreshControl={refreshControl(refresh)}
+          contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
           {shifts.map((s) => (
             <Card key={s.id} style={styles.shiftCard}>
               <View style={styles.shiftTop}>
@@ -135,7 +138,6 @@ function WorkerShifts() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const rows = await backend.listMyBookings();
       setBookings(
@@ -157,6 +159,7 @@ function WorkerShifts() {
       load();
     }, [load]),
   );
+  const refresh = useRefresh(load);
 
   return (
     <Screen edges={['top']}>
@@ -186,7 +189,9 @@ function WorkerShifts() {
           />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          refreshControl={refreshControl(refresh)}
+          contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
           {bookings.map((b) => {
             const s = b.shift!;
             return (
