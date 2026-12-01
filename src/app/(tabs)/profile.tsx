@@ -296,6 +296,39 @@ export default function Profile() {
             <Text style={styles.signOutText}>Sign out</Text>
           </Pressable>
 
+          {/*
+            App Store Review Guideline 5.1.1(v): an app with sign-up must let
+            people delete their account from inside it. Two steps, because it
+            cannot be undone from the app.
+          */}
+          <Pressable
+            onPress={() =>
+              showAlert(
+                'Delete your account?',
+                "Your account is closed straight away and you're signed out. Flexi then removes your profile. Records of shifts already worked are kept, because payroll law requires it. You can't undo this.",
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Delete account',
+                    style: 'destructive',
+                    onPress: async () => {
+                      try {
+                        await backend.deleteAccount();
+                        await refresh();
+                      } catch (e: any) {
+                        showAlert('Could not delete your account', e?.message ?? 'Something went wrong.');
+                      }
+                    },
+                  },
+                ],
+              )
+            }
+            style={styles.deleteAccount}
+            accessibilityRole="button"
+          >
+            <Text style={styles.deleteAccountText}>Delete account</Text>
+          </Pressable>
+
           <Text style={styles.footer}>
             Flexi · {isLive ? 'Connected to Supabase' : 'Demo mode (local data)'}
           </Text>
@@ -374,6 +407,8 @@ const styles = StyleSheet.create({
   resumeText: { fontSize: 14, color: palette.text, fontWeight: '600', flex: 1 },
   signOut: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12 },
   signOutText: { color: palette.pass, fontSize: 15, fontWeight: '700' },
+  deleteAccount: { alignItems: 'center', paddingVertical: 8 },
+  deleteAccountText: { color: palette.textFaint, fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
   footer: { textAlign: 'center', color: palette.textFaint, fontSize: 12, marginTop: 4 },
   editHeader: {
     flexDirection: 'row',

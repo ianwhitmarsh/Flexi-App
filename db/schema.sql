@@ -1147,3 +1147,81 @@ do $$ begin
     alter publication supabase_realtime add table public.messages;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Account deletion (App Store Review Guideline 5.1.1(v))
+--
+-- Apple requires that any app with sign-up lets people delete their account
+-- from inside the app. Flexi cannot simply delete the row: every table hangs
+-- off `profiles` with `on delete cascade`, so deleting a worker would also
+-- delete their bookings — the record of hours worked that Flexi, as W-2
+-- employer of record, is required to keep. The privacy policy already says
+-- payroll and tax records are retained after deletion.
+--
+-- So deletion is a request plus an immediate close: the account is marked
+-- deactivated (the app refuses to sign it in), its push tokens are removed so
+-- nothing more is sent to the device, and a request row is left for staff to
+-- complete the identity removal once retention has been checked. Apple allows
+-- this kind of process for regulated industries.
+-- ---------------------------------------------------------------------------
+
+alter table public.profiles add column if not exists deactivated_at timestamptz;
+
+create table if not exists public.account_deletion_requests (
+  user_id       uuid primary key references public.profiles (id) on delete cascade,
+  requested_at  timestamptz not null default now(),
+  completed_at  timestamptz
+);
+
+alter table public.account_deletion_requests enable row level security;
+
+-- A user can see their own request. Nobody can write one directly: the only
+-- way in is `request_account_deletion()`, so the close always happens with it.
+drop policy if exists "deletion request self read" on public.account_deletion_requests;
+create policy "deletion request self read" on public.account_deletion_requests
+  for select using (user_id = auth.uid());
+
+create or replace function public.request_account_deletion()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me uuid := auth.uid();
+begin
+  if v_me is null then
+    raise exception 'Not signed in';
+  end if;
+
+  insert into public.account_deletion_requests (user_id)
+  values (v_me)
+  on conflict (user_id) do nothing;
+
+  update public.profiles
+     set deactivated_at = coalesce(deactivated_at, now())
+   where id = v_me;
+
+  delete from public.push_tokens where user_id = v_me;
+end;
+$$;
+
+-- `profiles self update` lets a user change any column of their own row, which
+-- would let a closed account reopen itself with one API call. Closing is a
+-- one-way door from the app's side.
+create or replace function public.keep_closed_accounts_closed()
+returns trigger
+language plpgsql
+as $$
+begin
+  if old.deactivated_at is not null and new.deactivated_at is distinct from old.deactivated_at then
+    raise exception 'A closed account cannot be reopened.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists keep_closed_accounts_closed on public.profiles;
+create trigger keep_closed_accounts_closed
+  before update on public.profiles
+  for each row execute function public.keep_closed_accounts_closed();

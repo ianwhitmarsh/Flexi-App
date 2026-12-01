@@ -203,6 +203,17 @@ export interface Backend {
   resetDemoData(): Promise<void>;
 
   /**
+   * Delete the signed-in account, from inside the app (App Store Review
+   * Guideline 5.1.1(v)).
+   *
+   * Closes the account immediately and signs out; it can no longer sign in.
+   * It is a close rather than a row delete because Flexi, as W-2 employer of
+   * record, must keep the record of hours worked — see the account deletion
+   * section of db/schema.sql. Identity removal is completed by staff.
+   */
+  deleteAccount(): Promise<void>;
+
+  /**
    * Shifts this worker has already worked, newest first. Separate from
    * `listMyBookings`, which is upcoming confirmed work — earnings are about
    * what is done and paid.

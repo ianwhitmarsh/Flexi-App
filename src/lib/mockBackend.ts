@@ -71,6 +71,8 @@ interface StoredAccount {
   role: Role | null;
   worker?: WorkerProfile;
   business?: Business;
+  /** Set when the account was deleted from the app. Mirrors `profiles.deactivated_at`. */
+  deactivatedAt?: string;
 }
 
 interface Swipe {
@@ -482,6 +484,7 @@ export class MockBackend implements Backend {
     const normalized = email.trim().toLowerCase();
     const acc = Object.values(this.data.accounts).find((a) => a.email === normalized);
     if (!acc || acc.password !== password) throw new Error('Invalid email or password.');
+    if (acc.deactivatedAt) throw new Error("This account was closed. If that wasn't you, contact Flexi support.");
     await this.setSession(acc.userId);
     return { userId: acc.userId, email: acc.email };
   }
@@ -1140,6 +1143,17 @@ export class MockBackend implements Backend {
     // screen. An account created during the demo no longer exists, so that
     // one is signed out.
     await this.setSession(keep && this.data.accounts[keep] ? keep : null);
+  }
+
+  async deleteAccount(): Promise<void> {
+    await this.load();
+    const me = this.me();
+    // A close, like the live backend: the account's history stays, because
+    // other people's records point at it and payroll needs it kept.
+    me.deactivatedAt = me.deactivatedAt ?? new Date().toISOString();
+    delete this.data.pushTokens[me.userId];
+    await this.persist();
+    await this.setSession(null);
   }
 
   async listCompletedBookings(): Promise<Booking[]> {

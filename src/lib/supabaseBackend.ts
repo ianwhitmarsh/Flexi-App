@@ -209,7 +209,24 @@ export class SupabaseBackend implements Backend {
       .from('profiles')
       .upsert({ id: u.id, email: u.email }, { onConflict: 'id', ignoreDuplicates: true });
     if (profileErr) throw profileErr;
+    await this.refuseIfClosed(u.id);
     return { userId: u.id, email: u.email ?? email };
+  }
+
+  /**
+   * A deleted account keeps its auth user (see `deleteAccount`), so the
+   * password still works at Supabase's end. The app is what refuses it.
+   */
+  private async refuseIfClosed(userId: string): Promise<void> {
+    const { data } = await this.sb
+      .from('profiles')
+      .select('deactivated_at')
+      .eq('id', userId)
+      .maybeSingle();
+    if (data?.deactivated_at) {
+      await this.sb.auth.signOut();
+      throw new Error("This account was closed. If that wasn't you, contact Flexi support.");
+    }
   }
 
   async signOut(): Promise<void> {
@@ -225,6 +242,11 @@ export class SupabaseBackend implements Backend {
       .select('*')
       .eq('id', session.userId)
       .maybeSingle();
+    if (profile?.deactivated_at) {
+      // A session saved on the device before the account was closed.
+      await this.sb.auth.signOut();
+      return null;
+    }
     const role: Role | null = profile?.role ?? null;
     const account: Account = { session, role };
     if (role === 'worker') {
@@ -774,6 +796,12 @@ export class SupabaseBackend implements Backend {
 
   async resetDemoData(): Promise<void> {
     throw new Error('There is no demo data to reset on the live backend.');
+  }
+
+  async deleteAccount(): Promise<void> {
+    const { error } = await this.sb.rpc('request_account_deletion');
+    if (error) throw error;
+    await this.sb.auth.signOut();
   }
 
   async listCompletedBookings(): Promise<Booking[]> {
