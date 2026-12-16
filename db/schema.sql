@@ -1147,3 +1147,534 @@ do $$ begin
     alter publication supabase_realtime add table public.messages;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Account deletion (App Store Review Guideline 5.1.1(v))
+--
+-- Apple requires that any app with sign-up lets people delete their account
+-- from inside the app. Flexi cannot simply delete the row: every table hangs
+-- off `profiles` with `on delete cascade`, so deleting a worker would also
+-- delete their bookings — the record of hours worked that Flexi, as W-2
+-- employer of record, is required to keep. The privacy policy already says
+-- payroll and tax records are retained after deletion.
+--
+-- So deletion is a request plus an immediate close: the account is marked
+-- deactivated (the app refuses to sign it in), its push tokens are removed so
+-- nothing more is sent to the device, and a request row is left for staff to
+-- complete the identity removal once retention has been checked. Apple allows
+-- this kind of process for regulated industries.
+-- ---------------------------------------------------------------------------
+
+alter table public.profiles add column if not exists deactivated_at timestamptz;
+
+create table if not exists public.account_deletion_requests (
+  user_id       uuid primary key references public.profiles (id) on delete cascade,
+  requested_at  timestamptz not null default now(),
+  completed_at  timestamptz
+);
+
+alter table public.account_deletion_requests enable row level security;
+
+-- A user can see their own request. Nobody can write one directly: the only
+-- way in is `request_account_deletion()`, so the close always happens with it.
+drop policy if exists "deletion request self read" on public.account_deletion_requests;
+create policy "deletion request self read" on public.account_deletion_requests
+  for select using (user_id = auth.uid());
+
+create or replace function public.request_account_deletion()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me uuid := auth.uid();
+begin
+  if v_me is null then
+    raise exception 'Not signed in';
+  end if;
+
+  insert into public.account_deletion_requests (user_id)
+  values (v_me)
+  on conflict (user_id) do nothing;
+
+  update public.profiles
+     set deactivated_at = coalesce(deactivated_at, now())
+   where id = v_me;
+
+  delete from public.push_tokens where user_id = v_me;
+end;
+$$;
+
+-- `profiles self update` lets a user change any column of their own row, which
+-- would let a closed account reopen itself with one API call. Closing is a
+-- one-way door from the app's side.
+create or replace function public.keep_closed_accounts_closed()
+returns trigger
+language plpgsql
+as $$
+begin
+  if old.deactivated_at is not null and new.deactivated_at is distinct from old.deactivated_at then
+    raise exception 'A closed account cannot be reopened.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists keep_closed_accounts_closed on public.profiles;
+create trigger keep_closed_accounts_closed
+  before update on public.profiles
+  for each row execute function public.keep_closed_accounts_closed();
+
+-- ---------------------------------------------------------------------------
+-- Flexi staff
+--
+-- The back office used to be gated by a passcode checked in the app. Real
+-- access is a row here, written only with the service role or the SQL editor —
+-- never through the API — and every staff permission below hangs off
+-- `is_staff()`. Grant someone access:
+--   insert into public.staff (user_id, name)
+--   select id, 'Their Name' from auth.users where email = 'them@company.com';
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.staff (
+  user_id     uuid primary key references auth.users (id) on delete cascade,
+  name        text,
+  created_at  timestamptz not null default now()
+);
+
+alter table public.staff enable row level security;
+
+drop policy if exists "staff self read" on public.staff;
+create policy "staff self read" on public.staff for select using (user_id = auth.uid());
+
+-- `security definer` so a policy can ask without the caller needing to read
+-- the staff table, and `stable` so Postgres evaluates it once per statement.
+create or replace function public.is_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.staff where user_id = auth.uid());
+$$;
+
+-- Staff read everything. One policy per table, each OR'd with that table's
+-- existing policies, so nobody else's access changes.
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'profiles', 'worker_profiles', 'businesses', 'shifts', 'swipes', 'matches',
+    'messages', 'offer_batches', 'offers', 'bookings', 'timesheets',
+    'shift_payments', 'account_deletion_requests'
+  ] loop
+    execute format('drop policy if exists "staff read" on public.%I', t);
+    execute format('create policy "staff read" on public.%I for select using (public.is_staff())', t);
+  end loop;
+end $$;
+
+-- Staff complete deletion requests once retention has been checked.
+drop policy if exists "staff complete deletion" on public.account_deletion_requests;
+create policy "staff complete deletion" on public.account_deletion_requests
+  for update using (public.is_staff()) with check (public.is_staff());
+
+-- ---------------------------------------------------------------------------
+-- Payroll status is the payroll provider's word, never the worker's
+--
+-- `workers self write` lets a worker write every column of their own profile,
+-- which included `payroll_status` — so anyone could set themselves `ready` and
+-- be booked without ever onboarding as an employee. A trigger rather than a
+-- column privilege because the same insert/update carries ordinary profile
+-- fields the worker must keep writing.
+--
+-- Only the provider's webhook (service role) and Flexi staff change it.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.guard_payroll_fields()
+returns trigger
+language plpgsql
+as $$
+begin
+  if current_user in ('authenticated', 'anon') and not public.is_staff() then
+    if tg_op = 'INSERT' then
+      new.payroll_status := 'not_started';
+      new.payroll_employee_id := null;
+    else
+      new.payroll_status := old.payroll_status;
+      new.payroll_employee_id := old.payroll_employee_id;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_payroll_fields on public.worker_profiles;
+create trigger guard_payroll_fields
+  before insert or update on public.worker_profiles
+  for each row execute function public.guard_payroll_fields();
+
+-- Staff can set it while there is no provider webhook (BIG-41).
+drop policy if exists "staff update workers" on public.worker_profiles;
+create policy "staff update workers" on public.worker_profiles for update
+  using (public.is_staff()) with check (public.is_staff());
+
+-- ---------------------------------------------------------------------------
+-- Worker profiles are visible to the people they are relevant to (BIG-91)
+--
+-- `workers readable` used to be `auth.role() = 'authenticated'`: every signed-
+-- in account could list every worker's name, city, bio and résumé reference.
+-- Now: the worker, Flexi staff, or an employer the worker is connected to —
+-- interest in, an offer on, or a booking for one of the employer's shifts. The
+-- same rule the résumé bucket already used.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.connected_to_worker(p_worker uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    exists (
+      select 1 from public.swipes sw join public.shifts s on s.id = sw.shift_id
+       where sw.worker_id = p_worker and sw.role = 'worker' and sw.direction <> 'pass'
+         and s.business_id = auth.uid()
+    )
+    or exists (
+      select 1 from public.offers o join public.shifts s on s.id = o.shift_id
+       where o.worker_id = p_worker and s.business_id = auth.uid()
+    )
+    or exists (
+      select 1 from public.bookings b
+       where b.worker_id = p_worker and b.business_id = auth.uid()
+    );
+$$;
+
+drop policy if exists "workers readable" on public.worker_profiles;
+create policy "workers readable" on public.worker_profiles for select using (
+  auth.uid() = id or public.connected_to_worker(id)
+);
+
+-- An employer may only offer a shift to a worker connected to them. Before, the
+-- insert policy checked the shift but not the worker, so any worker id could be
+-- sent an offer.
+drop policy if exists "offers business insert" on public.offers;
+create policy "offers business insert" on public.offers for insert with check (
+  exists (
+    select 1 from public.shifts s
+    where s.id = shift_id and s.business_id = auth.uid() and s.status = 'open'
+  )
+  and public.connected_to_worker(worker_id)
+);
+
+-- ---------------------------------------------------------------------------
+-- Approving a timesheet
+--
+-- The app used to update `bookings.status` directly. No policy allows that, so
+-- on a real database approval failed silently. It is a function because it
+-- decides money: only the booking's employer, only after the shift has ended,
+-- only once, and it records who approved it and when.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.approve_timesheet(p_booking_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_booking public.bookings%rowtype;
+begin
+  select * into v_booking from public.bookings where id = p_booking_id for update;
+  if not found or v_booking.business_id <> auth.uid() then
+    raise exception 'Timesheet not found';
+  end if;
+  if v_booking.status = 'completed' then
+    return;
+  end if;
+  if v_booking.status <> 'confirmed' then
+    raise exception 'This booking was not worked';
+  end if;
+  if upper(v_booking.slot) > now() then
+    raise exception 'This shift has not ended yet';
+  end if;
+
+  update public.bookings set status = 'completed' where id = p_booking_id;
+
+  insert into public.timesheets (booking_id, status, approved_at, approved_by)
+  values (p_booking_id, 'approved', now(), auth.uid())
+  on conflict (booking_id) do update
+    set status = 'approved', approved_at = now(), approved_by = auth.uid();
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Training (BIG-93, BIG-94)
+--
+-- A module's sections and questions live with it as JSON: they are only ever
+-- read and written whole. A module with no business is Flexi's own.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.training_modules (
+  id               uuid primary key default gen_random_uuid(),
+  business_id      uuid references public.businesses (id) on delete set null,
+  issuer_name      text,
+  name             text not null,
+  kind             text not null,
+  summary          text not null default '',
+  minutes          integer not null check (minutes > 0),
+  clearance_months integer check (clearance_months is null or clearance_months > 0),
+  unlocks_roles    text[] not null default '{}',
+  employer_count   integer not null default 1,
+  pass_mark        integer not null default 1 check (pass_mark > 0),
+  sections         jsonb not null default '[]'::jsonb,
+  questions        jsonb not null default '[]'::jsonb,
+  published        boolean not null default true,
+  created_at       timestamptz not null default now()
+);
+
+create table if not exists public.credentials (
+  id           uuid primary key default gen_random_uuid(),
+  worker_id    uuid not null references public.worker_profiles (id) on delete cascade,
+  module_id    uuid references public.training_modules (id) on delete set null,
+  name         text not null,
+  kind         text not null,
+  issuer_name  text,
+  earned_at    date not null default current_date,
+  clears_until date,
+  minutes      integer not null default 0,
+  unique (worker_id, name)
+);
+
+alter table public.training_modules enable row level security;
+alter table public.credentials      enable row level security;
+
+drop policy if exists "modules readable" on public.training_modules;
+create policy "modules readable" on public.training_modules for select using (
+  (published and auth.role() = 'authenticated')
+  or business_id = auth.uid()
+  or public.is_staff()
+);
+
+drop policy if exists "modules staff or owner write" on public.training_modules;
+create policy "modules staff or owner write" on public.training_modules for all
+  using (public.is_staff() or business_id = auth.uid())
+  with check (public.is_staff() or business_id = auth.uid());
+
+-- A worker sees their own; staff see all; an employer sees credentials for
+-- training it publishes (matched by name, so training taken elsewhere counts).
+-- Scores are never stored, so there is nothing more to see.
+drop policy if exists "credentials readable" on public.credentials;
+create policy "credentials readable" on public.credentials for select using (
+  worker_id = auth.uid()
+  or public.is_staff()
+  or exists (
+    select 1 from public.training_modules m
+     where m.business_id = auth.uid() and m.name = credentials.name
+  )
+);
+-- No write policy: credentials are minted only by `complete_module`.
+
+-- Grade a quiz attempt and, on a pass, mint or renew the badge.
+--
+-- Graded here, not on the phone, so a credential cannot be written without a
+-- pass. The score is returned to the worker and stored nowhere. Paid minutes
+-- are clamped to three times the module's length: they become wages, and an
+-- app left open overnight must not.
+create or replace function public.complete_module(
+  p_module_id uuid,
+  p_answers   integer[],
+  p_minutes   integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me      uuid := auth.uid();
+  v_module  public.training_modules%rowtype;
+  v_correct integer := 0;
+  v_i       integer;
+  v_minutes integer;
+  v_until   date;
+begin
+  if not exists (select 1 from public.worker_profiles where id = v_me) then
+    raise exception 'Only workers take training';
+  end if;
+  select * into v_module from public.training_modules where id = p_module_id and published;
+  if not found then
+    raise exception 'That module no longer exists';
+  end if;
+
+  for v_i in 0 .. jsonb_array_length(v_module.questions) - 1 loop
+    if p_answers[v_i + 1] is not distinct from (v_module.questions -> v_i ->> 'correctIndex')::int then
+      v_correct := v_correct + 1;
+    end if;
+  end loop;
+
+  if v_correct < least(v_module.pass_mark, greatest(jsonb_array_length(v_module.questions), 1)) then
+    return jsonb_build_object('passed', false, 'correct', v_correct, 'passMark', v_module.pass_mark);
+  end if;
+
+  v_minutes := least(greatest(coalesce(p_minutes, 1), 1), v_module.minutes * 3);
+  v_until := case when v_module.clearance_months is null then null
+                  else (current_date + make_interval(months => v_module.clearance_months))::date end;
+
+  insert into public.credentials (worker_id, module_id, name, kind, issuer_name, clears_until, minutes)
+  values (v_me, v_module.id, v_module.name, v_module.kind, v_module.issuer_name, v_until, v_minutes)
+  on conflict (worker_id, name) do update
+    set clears_until = excluded.clears_until,
+        minutes = public.credentials.minutes + excluded.minutes,
+        module_id = excluded.module_id;
+
+  return jsonb_build_object('passed', true, 'correct', v_correct, 'passMark', v_module.pass_mark);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Staff access log (BIG-97)
+--
+-- Every time staff open someone's account. Written only by the `staff-act-as`
+-- edge function (service role); ended by the staff member afterwards.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.staff_access_log (
+  id          uuid primary key default gen_random_uuid(),
+  staff_id    uuid not null references auth.users (id),
+  user_id     uuid not null references public.profiles (id) on delete cascade,
+  user_label  text not null,
+  role        text not null,
+  reason      text not null check (length(trim(reason)) > 0),
+  started_at  timestamptz not null default now(),
+  ended_at    timestamptz
+);
+
+alter table public.staff_access_log enable row level security;
+
+drop policy if exists "access log staff read" on public.staff_access_log;
+create policy "access log staff read" on public.staff_access_log for select
+  using (public.is_staff());
+
+create or replace function public.end_staff_access(p_id uuid)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.staff_access_log
+     set ended_at = coalesce(ended_at, now())
+   where id = p_id and staff_id = auth.uid();
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Every new auth user gets a profiles row, created by the database.
+--
+-- With email confirmation on, `signUp` returns no session, so the app cannot
+-- insert the row itself — RLS has no `auth.uid()` to check it against. Role is
+-- left null: the person picks worker or business during onboarding.
+--
+-- This replaces a July-era `handle_new_user` that wrote a `full_name` column
+-- `profiles` no longer has, which made every sign-up fail with "Database error
+-- saving new user".
+-- ---------------------------------------------------------------------------
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email) values (new.id, new.email)
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+do $$ begin
+  if exists (select 1 from pg_namespace where nspname = 'auth')
+     and exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                  where n.nspname = 'auth' and c.relname = 'users') then
+    execute 'drop trigger if exists on_auth_user_created on auth.users';
+    execute 'create trigger on_auth_user_created after insert on auth.users
+             for each row execute function public.handle_new_user()';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Who may call what
+--
+-- Postgres grants EXECUTE on every new function to PUBLIC, which on Supabase
+-- includes `anon` — anyone holding the app's public key, signed in or not. The
+-- functions the app calls are for signed-in users only; the trigger functions
+-- are for nobody to call directly.
+-- ---------------------------------------------------------------------------
+
+do $$
+declare f text;
+begin
+  -- Called by the app, signed in.
+  foreach f in array array[
+    'public.accept_offer(uuid)', 'public.approve_timesheet(uuid)',
+    'public.complete_module(uuid, integer[], integer)', 'public.request_account_deletion()',
+    'public.end_staff_access(uuid)', 'public.is_staff()', 'public.connected_to_worker(uuid)'
+  ] loop
+    execute format('revoke execute on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+
+  -- Triggers only.
+  foreach f in array array[
+    'public.on_swipe()', 'public.shift_terms_locked()', 'public.handle_new_user()',
+    'public.keep_closed_accounts_closed()', 'public.guard_payroll_fields()'
+  ] loop
+    execute format('revoke execute on function %s from public, anon, authenticated', f);
+  end loop;
+end $$;
+
+alter function public.shift_slot(date, text, text, text) set search_path = public;
+alter function public.keep_closed_accounts_closed() set search_path = public;
+alter function public.guard_payroll_fields() set search_path = public;
+
+-- Leftovers from a July schema, unused and pointing at tables that no longer
+-- exist — but still callable through the API, and `claim_shift` booked work
+-- around every check in `accept_offer`.
+drop function if exists public.apply_review();
+drop function if exists public.claim_shift(uuid);
+drop function if exists public.find_matching_workers(uuid);
+drop function if exists public.is_business_member(uuid);
+
+-- ---------------------------------------------------------------------------
+-- A booking is a payroll record; nothing may delete it by cascade
+--
+-- Every reference into `bookings` used to be `on delete cascade`, so deleting a
+-- worker's profile, a business, or a shift silently deleted the record of hours
+-- worked — which Flexi, as W-2 employer, must keep. They now refuse instead:
+-- removing someone who has worked a shift is a deliberate act staff take after
+-- retention is checked, not a side effect.
+-- ---------------------------------------------------------------------------
+
+do $$
+declare c record;
+begin
+  for c in
+    select con.conname, att.attname, ref.relname as reftable
+      from pg_constraint con
+      join pg_class rel on rel.oid = con.conrelid
+      join pg_class ref on ref.oid = con.confrelid
+      join pg_attribute att on att.attrelid = con.conrelid and att.attnum = con.conkey[1]
+     where rel.relname = 'bookings' and con.contype = 'f'
+       and att.attname in ('worker_id', 'business_id', 'shift_id')
+       and con.confdeltype = 'c'
+  loop
+    execute format('alter table public.bookings drop constraint %I', c.conname);
+    execute format(
+      'alter table public.bookings add constraint %I foreign key (%I) references public.%I (id) on delete restrict',
+      c.conname, c.attname, c.reftable
+    );
+  end loop;
+end $$;

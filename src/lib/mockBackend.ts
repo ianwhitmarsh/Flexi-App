@@ -13,19 +13,42 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { MAX_OFFERS_PER_BATCH, type Backend } from './backend';
+import { MAX_OFFERS_PER_BATCH, type Backend, type ModuleResult } from './backend';
 import { getPayroll } from './getPayroll';
 import { PAYROLL_READY, type PayrollStatus } from './payroll';
 import { presentOfferNotificationLocally } from './push';
-import { SEED_BUSINESSES, SEED_SHIFTS, SEED_WORKERS } from './seed';
+import {
+  SEED_BOOKINGS,
+  SEED_BUSINESSES,
+  SEED_CONVERSATIONS,
+  SEED_CREDENTIALS,
+  SEED_MODULES,
+  SEED_MODULE_CONTENT,
+  SEED_PAST_SHIFTS,
+  SEED_HISTORY_BOOKINGS,
+  SEED_HISTORY_SHIFTS,
+  SEED_PENDING_SHIFT,
+  SEED_UPCOMING_SHIFT,
+  SEED_SHIFTS,
+  SEED_WORKERS,
+} from './seed';
 import type {
   AcceptOfferResult,
+  AdminEvent,
+  AdminRecord,
+  AdminRecordKind,
+  AdminSnapshot,
   Account,
   Booking,
   Business,
+  Credential,
+  EmployerTrainingModule,
+  Impersonation,
   InterestedWorker,
   Match,
   Message,
+  ModuleContent,
+  NewModuleInput,
   Offer,
   OfferBatch,
   ResumeFile,
@@ -34,9 +57,13 @@ import type {
   Shift,
   SwipeDirection,
   SwipeResult,
+  TrainingModule,
   WorkerProfile,
 } from './types';
-import { hasShiftEnded, shiftEndsAt, shiftStartsAt, uid } from './util';
+import { shiftHours } from './earnings';
+import { buildAdminRecord, buildAdminSnapshot, buildPayouts } from './adminReports';
+import type { Payout } from './payouts';
+import { hasShiftEnded, localDateISO, shiftEndsAt, shiftStartsAt, uid } from './util';
 
 interface StoredAccount {
   userId: string;
@@ -45,6 +72,8 @@ interface StoredAccount {
   role: Role | null;
   worker?: WorkerProfile;
   business?: Business;
+  /** Set when the account was deleted from the app. Mirrors `profiles.deactivated_at`. */
+  deactivatedAt?: string;
 }
 
 interface Swipe {
@@ -67,11 +96,25 @@ interface DB {
   offerBatches: OfferBatch[];
   offers: Offer[];
   bookings: Booking[];
+  credentials: Credential[];
+  modules: TrainingModule[];
+  moduleContent: ModuleContent[];
+  impersonations: Impersonation[];
   pushTokens: Record<string, string[]>;
 }
 
-export const DB_KEY = 'flexi.db.v1';
+// v4: training modules moved out of the seed constants and into the store,
+// so a module written in the back office persists like everything else.
+// Bumping the key reseeds rather than migrating — demo content is meant to be
+// replaced wholesale.
+export const DB_KEY = 'flexi.db.v4';
 export const SESSION_KEY = 'flexi.session.v1';
+/**
+ * Who was signed in before support opened someone's account, plus the audit
+ * row for that session. Kept apart from `SESSION_KEY` so ending support access
+ * restores the real user rather than signing anybody out.
+ */
+export const ACTING_KEY = 'flexi.acting.v1';
 
 /** Pre-rename keys. Read once on load, then removed. See `adoptLegacyKeys`. */
 const LEGACY_DB_KEY = 'shiftmatch.db.v1';
@@ -205,6 +248,16 @@ function seedDB(): DB {
   }
 
   const swipes: Swipe[] = [];
+  // Interest is staggered over the past few days rather than all stamped
+  // "now". Identical timestamps made every thread sort as equally recent, so
+  // empty ones outranked real conversations, and a demo where fourteen people
+  // all swiped this second does not read as a marketplace.
+  let interestIndex = 0;
+  const interestAt = () => {
+    const at = new Date();
+    at.setMinutes(at.getMinutes() - (interestIndex += 47));
+    return at.toISOString();
+  };
   for (const w of SEED_WORKERS) {
     const { likedShiftIds, ...worker } = w;
     accounts[w.id] = {
@@ -225,21 +278,103 @@ function seedDB(): DB {
         shiftId,
         workerId: w.id,
         direction: 'like',
-        createdAt: new Date().toISOString(),
+        createdAt: interestAt(),
       });
     }
+  }
+
+  // Work already done, so the Earnings tab opens with a history rather than an
+  // empty state. `daysAgo` becomes the booking's createdAt, which is what the
+  // earnings view buckets on.
+  const bookings: Booking[] = SEED_BOOKINGS.map((b) => {
+    const created = new Date();
+    created.setDate(created.getDate() - b.daysAgo);
+    return {
+      id: b.id,
+      shiftId: b.shiftId,
+      workerId: b.workerId,
+      businessId: b.businessId,
+      status: b.status,
+      createdAt: created.toISOString(),
+    };
+  });
+
+  // A like opens a conversation, mirroring the `on_swipe` trigger. Done here
+  // rather than left to `backfillThreads` on load so the scripted messages
+  // below have threads to attach to.
+  const allShifts = [
+    ...SEED_SHIFTS,
+    ...SEED_PAST_SHIFTS,
+    ...SEED_HISTORY_SHIFTS,
+    SEED_PENDING_SHIFT,
+    SEED_UPCOMING_SHIFT,
+  ];
+  const matches: Match[] = [];
+  for (const sw of swipes) {
+    const shift = allShifts.find((sh) => sh.id === sw.shiftId);
+    if (!shift) continue;
+    matches.push({
+      id: uid('match'),
+      shiftId: shift.id,
+      workerId: sw.workerId,
+      businessId: shift.businessId,
+      createdAt: sw.createdAt,
+    });
+  }
+
+  // Put words in the first few threads. A thread opens on a like, so without
+  // this every conversation in the demo is empty.
+  const messages: Message[] = [];
+  const seededThreads = matches.slice(0, SEED_CONVERSATIONS.length);
+  seededThreads.forEach((thread: Match, i: number) => {
+    const script = SEED_CONVERSATIONS[i];
+    script.forEach((line, j) => {
+      // Minutes after the like that opened the thread, not before it.
+      const base = new Date(thread.createdAt).getTime();
+      const at = new Date(base + (j + 1) * 6 * 60_000).toISOString();
+      messages.push({
+        id: uid('msg'),
+        matchId: thread.id,
+        senderId: line.fromWorker ? thread.workerId : thread.businessId,
+        body: line.body,
+        createdAt: at,
+      });
+      thread.lastMessage = line.body;
+      thread.lastMessageAt = at;
+    });
+  });
+
+  for (const h of SEED_HISTORY_BOOKINGS) {
+    bookings.push({
+      id: h.id,
+      shiftId: h.shiftId,
+      workerId: h.workerId,
+      businessId: h.businessId,
+      status: 'completed',
+      createdAt: h.createdAt,
+    });
   }
 
   return {
     version: 1,
     accounts,
-    shifts: SEED_SHIFTS.map((s) => ({ ...s })),
+    shifts: [
+      ...SEED_SHIFTS,
+      ...SEED_PAST_SHIFTS,
+      ...SEED_HISTORY_SHIFTS,
+      SEED_PENDING_SHIFT,
+      SEED_UPCOMING_SHIFT,
+    ].map((s) => ({ ...s })),
     swipes,
-    matches: [],
-    messages: [],
+    matches,
+    messages,
     offerBatches: [],
     offers: [],
-    bookings: [],
+    bookings,
+    credentials: SEED_CREDENTIALS.map((c) => ({ ...c })),
+    modules: SEED_MODULES.map((m) => ({ ...m })),
+    moduleContent: SEED_MODULE_CONTENT.map((c) => ({ ...c })),
+    impersonations: [],
     pushTokens: {},
   };
 }
@@ -350,6 +485,7 @@ export class MockBackend implements Backend {
     const normalized = email.trim().toLowerCase();
     const acc = Object.values(this.data.accounts).find((a) => a.email === normalized);
     if (!acc || acc.password !== password) throw new Error('Invalid email or password.');
+    if (acc.deactivatedAt) throw new Error("This account was closed. If that wasn't you, contact Flexi support.");
     await this.setSession(acc.userId);
     return { userId: acc.userId, email: acc.email };
   }
@@ -481,7 +617,9 @@ export class MockBackend implements Backend {
     const relevant = seededWorkers.filter((a) =>
       a.worker!.headline.toLowerCase().includes(roleLc.split(' ')[0]),
     );
-    const pick = (relevant.length ? relevant : seededWorkers).slice(0, 2);
+    // Five, not two: a freshly posted shift should land in a demo with an
+    // Interested queue worth batch-offering from.
+    const pick = (relevant.length ? relevant : seededWorkers).slice(0, 5);
     for (const a of pick) {
       this.data.swipes.push({
         id: uid('swipe'),
@@ -790,6 +928,291 @@ export class MockBackend implements Backend {
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+  async listMyCredentials(): Promise<Credential[]> {
+    await this.load();
+    const meId = this.me().userId;
+    return this.data.credentials.filter((c) => c.workerId === meId);
+  }
+
+  async listTrainingCatalog(): Promise<TrainingModule[]> {
+    await this.load();
+    return this.data.modules.map((m) => ({ ...m }));
+  }
+
+  async getModuleContent(moduleId: string): Promise<ModuleContent | null> {
+    await this.load();
+    return this.data.moduleContent.find((c) => c.moduleId === moduleId) ?? null;
+  }
+
+  /** Mirrors `complete_module` in db/schema.sql: graded here, minutes clamped. */
+  async completeModule(moduleId: string, answers: number[], rawMinutes: number): Promise<ModuleResult> {
+    await this.load();
+    const meId = this.me().userId;
+    const module = this.data.modules.find((m) => m.id === moduleId);
+    if (!module) throw new Error('That module no longer exists.');
+    const content = this.data.moduleContent.find((c) => c.moduleId === moduleId);
+    const questions = content?.questions ?? [];
+    const passMark = content?.passMark ?? 1;
+    const correct = questions.filter((q, i) => answers[i] === q.correctIndex).length;
+    if (correct < Math.min(passMark, Math.max(questions.length, 1))) {
+      return { passed: false, correct, passMark };
+    }
+    const minutes = Math.min(Math.max(rawMinutes || 1, 1), module.minutes * 3);
+
+    // The worker's calendar date, not UTC's — see `localDateISO`.
+    const today = localDateISO();
+    const clearsUntil = module.clearanceMonths
+      ? (() => {
+          const d = new Date();
+          d.setMonth(d.getMonth() + module.clearanceMonths!);
+          return localDateISO(d);
+        })()
+      : undefined;
+
+    // Passing again renews the clearance rather than minting a second badge:
+    // `earnedAt` is when they first learned this, and that date does not move.
+    const existing = this.data.credentials.find(
+      (c) => c.workerId === meId && c.name === module.name,
+    );
+    if (existing) {
+      existing.clearsUntil = clearsUntil;
+      existing.minutes += minutes;
+      await this.persist();
+      return { passed: true, correct, passMark };
+    }
+
+    const credential: Credential = {
+      id: `cred_${meId}_${moduleId}`,
+      workerId: meId,
+      name: module.name,
+      kind: module.kind,
+      issuerName: module.issuerName,
+      earnedAt: today,
+      clearsUntil,
+      minutes,
+    };
+    this.data.credentials.push(credential);
+    await this.persist();
+    return { passed: true, correct, passMark };
+  }
+
+  /** The demo backend is a test fixture now; nobody in it is staff. */
+  async isStaff(): Promise<boolean> {
+    return false;
+  }
+
+  async adminSetPayrollStatus(workerId: string, status: PayrollStatus): Promise<void> {
+    await this.load();
+    const acc = this.data.accounts[workerId];
+    if (!acc?.worker) throw new Error('No such worker.');
+    acc.worker.payrollStatus = status;
+    await this.persist();
+  }
+
+  async listEmployerTraining(): Promise<EmployerTrainingModule[]> {
+    await this.load();
+    const company = this.me().business?.companyName;
+    if (!company) return [];
+
+    const workerOf = (workerId: string) =>
+      Object.values(this.data.accounts).find((a) => a.userId === workerId)?.worker;
+
+    return this.data.modules.filter((m) => m.issuerName === company).map((module) => ({
+      module,
+      completions: this.data.credentials
+        // Matched by name, not by issuer: training taken elsewhere still
+        // counts here, which is the whole point of a portable badge.
+        .filter((c) => c.name === module.name)
+        .map((c) => {
+          const worker = workerOf(c.workerId);
+          return {
+            workerId: c.workerId,
+            workerName: worker?.fullName ?? 'Unknown worker',
+            avatarUrl: worker?.avatarUrl,
+            earnedAt: c.earnedAt,
+            clearsUntil: c.clearsUntil,
+            minutes: c.minutes,
+            viaIssuer: c.issuerName && c.issuerName !== company ? c.issuerName : undefined,
+          };
+        })
+        .sort((a, b) => b.earnedAt.localeCompare(a.earnedAt)),
+    }));
+  }
+
+  /**
+   * Write a module from the back office.
+   *
+   * `sections` and `questions` on the catalogue entry are counted from the
+   * content rather than typed in, so a listing can never claim more than the
+   * module actually contains.
+   */
+  async adminCreateModule(input: NewModuleInput): Promise<TrainingModule> {
+    await this.load();
+    const id = `mod_${Date.now().toString(36)}`;
+    const module: TrainingModule = {
+      id,
+      name: input.name.trim(),
+      kind: input.kind,
+      issuerName: input.issuerName?.trim() || undefined,
+      summary: input.summary.trim(),
+      minutes: input.minutes,
+      sections: input.sections.length,
+      questions: input.questions.length,
+      unlocksRoles: input.unlocksRoles,
+      employerCount: input.employerCount,
+      clearanceMonths: input.clearanceMonths,
+    };
+    this.data.modules.push(module);
+    if (input.sections.length || input.questions.length) {
+      this.data.moduleContent.push({
+        moduleId: id,
+        passMark: input.passMark,
+        sections: input.sections.map((sec, i) => ({ ...sec, id: `${id}_s${i}` })),
+        questions: input.questions.map((q, i) => ({ ...q, id: `${id}_q${i}` })),
+      });
+    }
+    await this.persist();
+    return { ...module };
+  }
+
+  async adminActAs(userId: string, reason: string): Promise<Impersonation> {
+    await this.load();
+    const target = this.data.accounts[userId];
+    if (!target) throw new Error('No such account.');
+    if (!reason.trim()) throw new Error('Say why you need to open this account.');
+
+    const entry: Impersonation = {
+      id: `imp_${Date.now().toString(36)}`,
+      userId,
+      userLabel: target.worker?.fullName ?? target.business?.companyName ?? userId,
+      role: target.role!,
+      startedAt: new Date().toISOString(),
+      reason: reason.trim(),
+    };
+    this.data.impersonations.unshift(entry);
+    await this.persist();
+
+    // Written before the switch, so a session that is never closed cleanly
+    // still leaves a record that it was opened.
+    await AsyncStorage.setItem(
+      ACTING_KEY,
+      JSON.stringify({ auditId: entry.id, previousUserId: this.currentUserId }),
+    );
+    await this.setSession(userId);
+    return entry;
+  }
+
+  async adminStopActingAs(): Promise<void> {
+    await this.load();
+    const raw = await AsyncStorage.getItem(ACTING_KEY);
+    if (!raw) return;
+    const { auditId, previousUserId } = JSON.parse(raw) as {
+      auditId: string;
+      previousUserId: string | null;
+    };
+    const entry = this.data.impersonations.find((i) => i.id === auditId);
+    if (entry) {
+      entry.endedAt = new Date().toISOString();
+      await this.persist();
+    }
+    await AsyncStorage.removeItem(ACTING_KEY);
+    await this.setSession(previousUserId);
+  }
+
+  async getActingAs(): Promise<Impersonation | null> {
+    await this.load();
+    const raw = await AsyncStorage.getItem(ACTING_KEY);
+    if (!raw) return null;
+    const { auditId } = JSON.parse(raw) as { auditId: string };
+    return this.data.impersonations.find((i) => i.id === auditId) ?? null;
+  }
+
+  async adminAccessLog(): Promise<Impersonation[]> {
+    await this.load();
+    return this.data.impersonations.map((i) => ({ ...i }));
+  }
+
+  async adminPayouts(): Promise<Payout[]> {
+    await this.load();
+    return buildPayouts(this.data);
+  }
+
+  async resetDemoData(): Promise<void> {
+    await this.load();
+    const keep = this.currentUserId;
+    await AsyncStorage.multiRemove([DB_KEY, ACTING_KEY]);
+    this.db = null;
+    this.loaded = false;
+    await this.load();
+    // Stay signed in when the account is part of the seed — resetting as
+    // Jordan should leave you as Jordan with fresh data, not on the welcome
+    // screen. An account created during the demo no longer exists, so that
+    // one is signed out.
+    await this.setSession(keep && this.data.accounts[keep] ? keep : null);
+  }
+
+  async deleteAccount(): Promise<void> {
+    await this.load();
+    const me = this.me();
+    // A close, like the live backend: the account's history stays, because
+    // other people's records point at it and payroll needs it kept.
+    me.deactivatedAt = me.deactivatedAt ?? new Date().toISOString();
+    delete this.data.pushTokens[me.userId];
+    await this.persist();
+    await this.setSession(null);
+  }
+
+  async listCompletedBookings(): Promise<Booking[]> {
+    await this.load();
+    const meId = this.me().userId;
+    return this.data.bookings
+      .filter((b) => b.workerId === meId && b.status === 'completed')
+      .map((b) => {
+        const shift = this.data.shifts.find((s) => s.id === b.shiftId);
+        return { ...b, shift: shift ? this.hydrateShift(shift) : undefined };
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  async adminSnapshot(): Promise<AdminSnapshot> {
+    await this.load();
+    return buildAdminSnapshot(this.data);
+  }
+
+  async adminRecord(kind: AdminRecordKind, id: string): Promise<AdminRecord | null> {
+    await this.load();
+    return buildAdminRecord(this.data, kind, id);
+  }
+
+  async listTimesheets(): Promise<Booking[]> {
+    await this.load();
+    const meId = this.me().userId;
+    return this.data.bookings
+      .filter((b) => b.businessId === meId && b.status === 'confirmed')
+      .map((b) => {
+        const shift = this.data.shifts.find((s) => s.id === b.shiftId);
+        return {
+          ...b,
+          shift: shift ? this.hydrateShift(shift) : undefined,
+          worker: this.data.accounts[b.workerId]?.worker,
+        };
+      })
+      // Only work that is actually finished can be approved.
+      .filter((b) => b.shift && hasShiftEnded(b.shift))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async approveTimesheet(bookingId: string): Promise<void> {
+    await this.load();
+    const meId = this.me().userId;
+    const booking = this.data.bookings.find((b) => b.id === bookingId);
+    if (!booking) throw new Error('Timesheet not found.');
+    if (booking.businessId !== meId) throw new Error('That is not your shift.');
+    if (booking.status !== 'confirmed') throw new Error('This timesheet is already settled.');
+    booking.status = 'completed';
+    await this.persist();
+  }
+
+
 
   async registerPushToken(token: string): Promise<void> {
     await this.load();

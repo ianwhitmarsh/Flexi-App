@@ -25,7 +25,7 @@ alter default privileges in schema public
   grant all on sequences to anon, authenticated, service_role;
 
 create schema if not exists auth;
-create table if not exists auth.users (id uuid primary key);
+create table if not exists auth.users (id uuid primary key, email text);
 
 -- Read the identity the way Supabase does — from the request's JWT claims —
 -- rather than from a bespoke GUC. That matters: `auth.uid()` is what every

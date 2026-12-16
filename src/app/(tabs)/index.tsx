@@ -1,15 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ShiftCard } from '@/components/cards';
 import { InterestSentModal } from '@/components/InterestSentModal';
 import { OfferCard } from '@/components/OfferCard';
 import { SwipeDeck, type SwipeDir } from '@/components/SwipeDeck';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
+import { refreshControl, useRefresh } from '@/components/Refresh';
 import { palette, radius } from '@/constants/theme';
 import { PAYROLL_NOT_READY_MESSAGE } from '@/lib/payroll';
+import { showAlert } from '@/components/AlertHost';
 import { useSession } from '@/lib/session';
 import type { Booking, InterestedWorker, Match, Offer, Shift } from '@/lib/types';
 import { formatDate, formatTimeRange } from '@/lib/util';
@@ -26,7 +28,7 @@ function groupByShift(rows: InterestedWorker[]) {
 }
 
 export default function Discover() {
-  const { account, backend, isLive } = useSession();
+  const { account, backend } = useSession();
   const router = useRouter();
   const role = account?.role;
 
@@ -39,7 +41,6 @@ export default function Discover() {
   const [thread, setThread] = useState<Match | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       if (role === 'business') {
         setInterested(await backend.listInterested());
@@ -53,6 +54,10 @@ export default function Discover() {
         setOffers(myOffers);
         setBookings(myBookings);
       }
+    } catch {
+      // The session can vanish under a mounted screen — signing out, or Flexi
+      // support leaving an account. There is nothing to show and nobody to
+      // tell; the gate is already redirecting.
     } finally {
       setLoading(false);
     }
@@ -63,12 +68,21 @@ export default function Discover() {
       load();
     }, [load]),
   );
+  const refresh = useRefresh(load);
 
   const groups = useMemo(() => groupByShift(interested), [interested]);
 
   const onShiftSwipe = async (shift: Shift, dir: SwipeDir) => {
-    const res = await backend.swipeShift(shift.id, dir);
-    if (res.interested && res.thread) setThread(res.thread);
+    try {
+      const res = await backend.swipeShift(shift.id, dir);
+      if (res.interested && res.thread) setThread(res.thread);
+    } catch {
+      // The card has already animated off, so the swipe looks done. Say it
+      // wasn't, rather than letting a right-swipe vanish on a bad connection.
+      if (dir !== 'pass') {
+        showAlert("That didn't go through", `We couldn't register your interest in ${shift.title}. Refresh to see it again.`);
+      }
+    }
   };
 
   const acceptOffer = async (offer: Offer) => {
@@ -76,21 +90,21 @@ export default function Discover() {
     try {
       const res = await backend.acceptOffer(offer.id);
       if (res.status === 'accepted') {
-        Alert.alert("You're booked", `${offer.shift?.title ?? 'The shift'} is yours.`);
+        showAlert("You're booked", `${offer.shift?.title ?? 'The shift'} is yours.`);
       } else if (res.status === 'filled') {
-        Alert.alert('This shift was just filled', 'Another worker accepted it first.');
+        showAlert('This shift was just filled', 'Another worker accepted it first.');
       } else if (res.status === 'payroll_not_ready') {
         // Flexi is the W-2 employer, so nobody can be booked before they are
         // legally onboarded. Point them straight at the step that fixes it.
-        Alert.alert(PAYROLL_NOT_READY_MESSAGE, "You're set up to work in a minute — we just need your tax and payment details before you can be booked.", [
+        showAlert(PAYROLL_NOT_READY_MESSAGE, "You're set up to work in a minute — we just need your tax and payment details before you can be booked.", [
           { text: 'Not now', style: 'cancel' },
           { text: 'Set up now', onPress: () => router.push('/(tabs)/profile') },
         ]);
       } else {
-        Alert.alert("You're already booked during this time", 'Free up that slot to take this one.');
+        showAlert("You're already booked during this time", 'Free up that slot to take this one.');
       }
     } catch (e: any) {
-      Alert.alert('Could not accept', e?.message ?? 'Something went wrong.');
+      showAlert('Could not accept', e?.message ?? 'Something went wrong.');
     } finally {
       setAcceptingId(null);
       // Refresh either way: an accepted or filled offer is no longer live.
@@ -103,7 +117,7 @@ export default function Discover() {
     try {
       await backend.declineOffer(offer.id);
     } catch (e: any) {
-      Alert.alert('Could not decline', e?.message ?? 'Something went wrong.');
+      showAlert('Could not decline', e?.message ?? 'Something went wrong.');
     } finally {
       setAcceptingId(null);
       // The declined offer is no longer live, so the list has to be re-read.
@@ -119,7 +133,7 @@ export default function Discover() {
 
   const messageWorker = (card: InterestedWorker) => {
     if (card.threadId) router.push(`/match/${card.threadId}`);
-    else Alert.alert('No conversation yet', 'This conversation could not be opened. Pull to refresh and try again.');
+    else showAlert('No conversation yet', 'This conversation could not be opened. Pull down to refresh and try again.');
   };
 
   return (
@@ -131,11 +145,6 @@ export default function Discover() {
             {role === 'business' ? 'Workers who want your shifts' : 'Open shifts near you'}
           </Text>
         </View>
-        {!isLive && (
-          <View style={styles.demoPill}>
-            <Text style={styles.demoText}>Demo</Text>
-          </View>
-        )}
       </View>
 
       {role !== 'business' && !loading && bookings.length > 0 && (
@@ -190,7 +199,9 @@ export default function Discover() {
               />
             </View>
           ) : (
-            <ScrollView contentContainerStyle={styles.groupList} showsVerticalScrollIndicator={false}>
+            <ScrollView
+          refreshControl={refreshControl(refresh)}
+          contentContainerStyle={styles.groupList} showsVerticalScrollIndicator={false}>
               {groups.map(({ shift, rows }) => (
                 <View key={shift.id} style={styles.group}>
                   <View style={styles.groupHeader}>
@@ -217,7 +228,7 @@ export default function Discover() {
                         accessibilityRole="button"
                         accessibilityLabel={`View ${card.worker.fullName}'s profile`}
                       >
-                        <Avatar name={card.worker.fullName} size={46} />
+                        <Avatar name={card.worker.fullName} size={46} url={card.worker.avatarUrl} />
                         <View style={styles.rowBody}>
                           <Text style={styles.name} numberOfLines={1}>
                             {card.worker.fullName}
@@ -292,8 +303,6 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 28, fontWeight: '900', color: palette.text, letterSpacing: -0.6 },
   subtitle: { fontSize: 14, color: palette.textMuted, marginTop: 2 },
-  demoPill: { backgroundColor: palette.tintPrimary, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
-  demoText: { color: palette.primaryDeep, fontWeight: '800', fontSize: 12 },
   booked: { paddingHorizontal: 16, paddingBottom: 10, gap: 6 },
   bookedRow: {
     flexDirection: 'row',

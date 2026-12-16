@@ -22,15 +22,28 @@ export const BUSINESS_CATEGORIES = [
   'Other',
 ];
 
+/**
+ * Roles an employer can post a shift for.
+ *
+ * Must include every role a training module says it unlocks: a module that
+ * opens up "Bartender" work is meaningless if no shift can be posted as one.
+ * `Other` stays last.
+ */
 export const SHIFT_ROLES = [
   'Barista',
   'Line Cook',
+  'Prep Cook',
   'Server',
-  'Cashier',
-  'Warehouse Associate',
+  'Banquet Server',
+  'Bartender',
   'Barback',
   'Host',
+  'Cashier',
+  'Shift Lead',
   'Dishwasher',
+  'Warehouse Associate',
+  'Picker/Packer',
+  'Event Crew',
   'Driver',
   'Cleaner',
   'Other',

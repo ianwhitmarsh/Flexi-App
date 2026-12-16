@@ -1,16 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar, Button, Card, Screen } from '@/components/ui';
 import { BusinessProfileForm } from '@/features/BusinessProfileForm';
+import { CredentialWall } from '@/features/CredentialWall';
 import { EmployerVoiceForm } from '@/features/EmployerVoiceForm';
 import { WorkerProfileForm } from '@/features/WorkerProfileForm';
 import { palette, radius } from '@/constants/theme';
 import type { PayrollStatus } from '@/lib/payroll';
+import { showAlert } from '@/components/AlertHost';
 import { useSession } from '@/lib/session';
 import { formatRate } from '@/lib/util';
 
@@ -24,7 +27,7 @@ const PAYROLL_COPY: Record<PayrollStatus, string> = {
 };
 
 export default function Profile() {
-  const { account, backend, signOut, refresh, isLive } = useSession();
+  const { account, backend, signOut, refresh } = useSession();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [editingVoice, setEditingVoice] = useState(false);
@@ -36,19 +39,18 @@ export default function Profile() {
 
   /**
    * Open the provider's hosted W-4 / I-9 / direct-deposit flow, then re-read
-   * the status. None of that data passes through Flexi. In demo mode the
-   * provider has no real form, so this resolves immediately — the call
-   * sequence is the same one a live provider would need.
+   * the status. None of that data passes through Flexi. Until the provider is
+   * connected (BIG-41) the backend says so, and Flexi staff confirm onboarding.
    */
   const runPayrollSetup = async () => {
     setPayrollBusy(true);
     try {
       const { onboardingUrl } = await backend.startPayrollSetup();
-      if (isLive) await WebBrowser.openBrowserAsync(onboardingUrl);
+      await WebBrowser.openBrowserAsync(onboardingUrl);
       await backend.refreshPayrollStatus();
       await refresh();
     } catch (e: any) {
-      Alert.alert('Could not start payroll setup', e?.message ?? 'Something went wrong.');
+      showAlert('Payroll setup', e?.message ?? 'Something went wrong.');
     } finally {
       setPayrollBusy(false);
     }
@@ -63,7 +65,7 @@ export default function Profile() {
       // the signed URL that makes it readable is minted here and expires.
       const url = await backend.resolveResumeUrl(worker.resumeUrl);
       if (!url) {
-        Alert.alert('Résumé unavailable', 'This résumé could not be opened right now.');
+        showAlert('Résumé unavailable', 'This résumé could not be opened right now.');
         return;
       }
       if (url.startsWith('http')) {
@@ -72,13 +74,13 @@ export default function Profile() {
         await Linking.openURL(url);
       }
     } catch {
-      Alert.alert('Résumé', worker.resumeName ?? 'Saved résumé');
+      showAlert('Résumé', worker.resumeName ?? 'Saved résumé');
     }
   };
 
   const switchRole = () => {
     const other = isWorker ? 'business' : 'worker';
-    Alert.alert(
+    showAlert(
       `Switch to ${other === 'business' ? 'hiring' : 'finding shifts'}?`,
       'You can switch back anytime from your profile.',
       [
@@ -155,7 +157,7 @@ export default function Profile() {
     <Screen edges={['top']}>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         <LinearGradient colors={palette.gradient} locations={palette.gradientLocations} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.35 }} style={styles.banner}>
-          <Avatar name={displayName} size={84} />
+          <Avatar name={displayName} size={84} url={worker?.avatarUrl ?? business?.logoUrl} />
           <Text style={styles.name}>{displayName}</Text>
           <Text style={styles.role}>
             {isWorker ? worker?.headline || 'Worker' : `${business?.category ?? 'Business'} · ${business?.city ?? ''}`}
@@ -190,6 +192,8 @@ export default function Profile() {
             </Card>
           )}
 
+          {isWorker && worker && <CredentialWall />}
+
           {isWorker && worker && (
             <Card style={styles.card}>
               <Detail icon="location" label="City" value={worker.city || '—'} />
@@ -221,6 +225,21 @@ export default function Profile() {
             </Card>
           )}
 
+          {!isWorker && business && (
+            <Card style={styles.card}>
+              <Pressable onPress={() => router.push('/employer/training')} style={styles.trainingLink}>
+                <View style={styles.trainingIcon}>
+                  <Ionicons name="school" size={17} color={palette.primaryDeep} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.trainingTitle}>Training</Text>
+                  <Text style={styles.trainingSub}>Your modules, and who&apos;s cleared to clock in</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={17} color={palette.primary} />
+              </Pressable>
+            </Card>
+          )}
+
           <Button title="Edit profile" variant="secondary" icon="create-outline" onPress={() => setEditing(true)} />
           {!isWorker && business && (
             <Button
@@ -243,14 +262,46 @@ export default function Profile() {
             onPress={switchRole}
           />
 
+
           <Pressable onPress={signOut} style={styles.signOut}>
             <Ionicons name="log-out-outline" size={18} color={palette.pass} />
             <Text style={styles.signOutText}>Sign out</Text>
           </Pressable>
 
-          <Text style={styles.footer}>
-            Flexi · {isLive ? 'Connected to Supabase' : 'Demo mode (local data)'}
-          </Text>
+          {/*
+            App Store Review Guideline 5.1.1(v): an app with sign-up must let
+            people delete their account from inside it. Two steps, because it
+            cannot be undone from the app.
+          */}
+          <Pressable
+            onPress={() =>
+              showAlert(
+                'Delete your account?',
+                "Your account is closed straight away and you're signed out. Flexi then removes your profile. Records of shifts already worked are kept, because payroll law requires it. You can't undo this.",
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Delete account',
+                    style: 'destructive',
+                    onPress: async () => {
+                      try {
+                        await backend.deleteAccount();
+                        await refresh();
+                      } catch (e: any) {
+                        showAlert('Could not delete your account', e?.message ?? 'Something went wrong.');
+                      }
+                    },
+                  },
+                ],
+              )
+            }
+            style={styles.deleteAccount}
+            accessibilityRole="button"
+          >
+            <Text style={styles.deleteAccountText}>Delete account</Text>
+          </Pressable>
+
+          <Text style={styles.footer}>Flexi · version {Constants.expoConfig?.version ?? ''}</Text>
         </View>
       </ScrollView>
     </Screen>
@@ -300,6 +351,17 @@ const styles = StyleSheet.create({
   detailLabel: { fontSize: 14, color: palette.textMuted, fontWeight: '600', width: 90 },
   detailValue: { fontSize: 14.5, color: palette.text, fontWeight: '700', flex: 1 },
   bio: { fontSize: 14.5, color: palette.textMuted, lineHeight: 21 },
+  trainingLink: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  trainingIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: palette.tintPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trainingTitle: { fontSize: 14.5, fontWeight: '800', color: palette.primaryDeep },
+  trainingSub: { fontSize: 12.5, color: palette.textMuted, marginTop: 1 },
   chipTitle: { fontSize: 12, fontWeight: '800', color: palette.textFaint, textTransform: 'uppercase', letterSpacing: 0.5 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: { backgroundColor: palette.chipBg, paddingHorizontal: 11, paddingVertical: 6, borderRadius: radius.pill },
@@ -315,6 +377,8 @@ const styles = StyleSheet.create({
   resumeText: { fontSize: 14, color: palette.text, fontWeight: '600', flex: 1 },
   signOut: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12 },
   signOutText: { color: palette.pass, fontSize: 15, fontWeight: '700' },
+  deleteAccount: { alignItems: 'center', paddingVertical: 8 },
+  deleteAccountText: { color: palette.textFaint, fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
   footer: { textAlign: 'center', color: palette.textFaint, fontSize: 12, marginTop: 4 },
   editHeader: {
     flexDirection: 'row',

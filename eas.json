@@ -1,0 +1,30 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://upalirfplsydovkxafip.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVwYWxpcmZwbHN5ZG92a3hhZmlwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5NTk4NzMsImV4cCI6MjA5ODUzNTg3M30.joS-d0nFN0mkYhSbtG7RO_m1rDKVNX5MAkHhKPF-sII"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "channel": "production",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://upalirfplsydovkxafip.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVwYWxpcmZwbHN5ZG92a3hhZmlwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5NTk4NzMsImV4cCI6MjA5ODUzNTg3M30.joS-d0nFN0mkYhSbtG7RO_m1rDKVNX5MAkHhKPF-sII"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

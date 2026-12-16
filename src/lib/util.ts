@@ -8,8 +8,9 @@ export function uid(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${counter.toString(36)}`;
 }
 
+/** Today's calendar date on this device, yyyy-mm-dd. See `localDateISO`. */
 export function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localDateISO();
 }
 
 /** Format an ISO date (yyyy-mm-dd) as e.g. "Sat, Jun 7". */
@@ -97,6 +98,41 @@ function instantInZone(
   const drift = wallClockAsUtc(instant, timezone) - target;
   if (drift !== 0) instant -= drift;
   return new Date(instant);
+}
+
+/**
+ * The calendar date an instant falls on in `timezone` (or on this device), as
+ * yyyy-mm-dd.
+ *
+ * Never `toISOString().slice(0, 10)` for "what day is it": that is the UTC
+ * date. In Austin after 6pm UTC has already rolled over, so a shift posted for
+ * "Today" in the evening was saved under tomorrow.
+ *
+ * An unknown zone falls back to the device's rather than throwing — a date that
+ * might be a day out is better than a form that cannot be submitted.
+ */
+export function localDateISO(at: Date = new Date(), timezone?: string): string {
+  if (timezone) {
+    try {
+      return new Date(wallClockAsUtc(at.getTime(), timezone)).toISOString().slice(0, 10);
+    } catch {
+      // Fall through to the device zone.
+    }
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+}
+
+/**
+ * `iso` moved by whole calendar days.
+ *
+ * Done on the date itself, not by adding 24-hour blocks to an instant: the days
+ * clocks change are 23 and 25 hours long, and instant arithmetic lands an hour
+ * off midnight and occasionally on the wrong day.
+ */
+export function addDaysISO(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
 /**

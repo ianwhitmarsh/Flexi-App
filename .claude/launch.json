@@ -6,6 +6,18 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["expo", "start", "--web", "--port", "8099"],
       "port": 8099
+    },
+    {
+      "name": "soap-site",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "/Users/ianwhitmarsh/purple-mountain-soap", "run", "dev"],
+      "port": 3131
+    },
+    {
+      "name": "jdavid-site",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "/Users/ianwhitmarsh/jdavid-jewelry", "run", "dev", "--port", "3210"],
+      "port": 3210
     }
   ]
 }

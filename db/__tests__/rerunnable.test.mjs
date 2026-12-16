@@ -101,7 +101,13 @@ describe('applying schema.sql to a database that already has it', () => {
     // 34 → 33 with BIG-89, which removed `push tokens readable by offerers`.
     // A count going *down* is the case most worth stopping on, so this failing
     // on a deletion is the mechanism working rather than a nuisance.
-    assert.equal(once.policies.length, 33);
+    // 33 → 34 with account deletion: `deletion request self read`. Writes to
+    // that table are deliberately policy-less — the only way in is
+    // `request_account_deletion()`.
+    // 34 → 54 with the live backend: a `staff read` policy on each of 13
+    // tables, staff self read, staff deletion completion, staff payroll update,
+    // two training-module policies, credentials, and the staff access log.
+    assert.equal(once.policies.length, 54);
   });
 });
 
