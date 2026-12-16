@@ -4,11 +4,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button, Screen } from '@/components/ui';
 import { palette } from '@/constants/theme';
-import { useSession } from '@/lib/session';
 
 export default function Welcome() {
   const router = useRouter();
-  const { isLive } = useSession();
 
   return (
     <Screen style={styles.screen}>
@@ -41,11 +39,6 @@ export default function Welcome() {
         <Pressable onPress={() => router.push('/legal')} hitSlop={8}>
           <Text style={styles.legalLink}>Terms, privacy and agreements</Text>
         </Pressable>
-        {!isLive && (
-          <Text style={styles.demoNote}>
-            Demo mode — sign up with any email & password to explore.
-          </Text>
-        )}
       </View>
     </Screen>
   );
@@ -109,5 +102,4 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
     marginTop: 4,
   },
-  demoNote: { color: palette.textMuted, fontSize: 13, textAlign: 'center', marginTop: 4 },
 });

@@ -53,7 +53,8 @@ export async function seed(db) {
     insert into auth.users (id) values ('${employer}'), ('${worker}');
     insert into public.profiles (id, email, role) values
       ('${employer}', 'employer@example.com', 'business'),
-      ('${worker}', 'worker@example.com', 'worker');
+      ('${worker}', 'worker@example.com', 'worker')
+      on conflict (id) do update set email = excluded.email, role = excluded.role;
     insert into public.businesses (id, company_name, category, city, about, contact_name)
       values ('${employer}', 'Blue Harbor Coffee', 'Restaurant', 'Dallas', '', 'Sam');
     insert into public.worker_profiles

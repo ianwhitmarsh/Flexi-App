@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -26,7 +27,7 @@ const PAYROLL_COPY: Record<PayrollStatus, string> = {
 };
 
 export default function Profile() {
-  const { account, backend, signOut, refresh, isLive } = useSession();
+  const { account, backend, signOut, refresh } = useSession();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [editingVoice, setEditingVoice] = useState(false);
@@ -38,19 +39,18 @@ export default function Profile() {
 
   /**
    * Open the provider's hosted W-4 / I-9 / direct-deposit flow, then re-read
-   * the status. None of that data passes through Flexi. In demo mode the
-   * provider has no real form, so this resolves immediately — the call
-   * sequence is the same one a live provider would need.
+   * the status. None of that data passes through Flexi. Until the provider is
+   * connected (BIG-41) the backend says so, and Flexi staff confirm onboarding.
    */
   const runPayrollSetup = async () => {
     setPayrollBusy(true);
     try {
       const { onboardingUrl } = await backend.startPayrollSetup();
-      if (isLive) await WebBrowser.openBrowserAsync(onboardingUrl);
+      await WebBrowser.openBrowserAsync(onboardingUrl);
       await backend.refreshPayrollStatus();
       await refresh();
     } catch (e: any) {
-      showAlert('Could not start payroll setup', e?.message ?? 'Something went wrong.');
+      showAlert('Payroll setup', e?.message ?? 'Something went wrong.');
     } finally {
       setPayrollBusy(false);
     }
@@ -262,34 +262,6 @@ export default function Profile() {
             onPress={switchRole}
           />
 
-          {!isLive && (
-            <Button
-              title="Reset demo data"
-              variant="ghost"
-              icon="refresh"
-              onPress={() =>
-                showAlert(
-                  'Reset the demo?',
-                  'Every change you have made is thrown away and the demo starts fresh, with upcoming shifts dated from today.',
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Reset',
-                      style: 'destructive',
-                      onPress: async () => {
-                        try {
-                          await backend.resetDemoData();
-                          await refresh();
-                        } catch (e: any) {
-                          showAlert('Could not reset', e?.message ?? 'Something went wrong.');
-                        }
-                      },
-                    },
-                  ],
-                )
-              }
-            />
-          )}
 
           <Pressable onPress={signOut} style={styles.signOut}>
             <Ionicons name="log-out-outline" size={18} color={palette.pass} />
@@ -329,9 +301,7 @@ export default function Profile() {
             <Text style={styles.deleteAccountText}>Delete account</Text>
           </Pressable>
 
-          <Text style={styles.footer}>
-            Flexi · {isLive ? 'Connected to Supabase' : 'Demo mode (local data)'}
-          </Text>
+          <Text style={styles.footer}>Flexi · version {Constants.expoConfig?.version ?? ''}</Text>
         </View>
       </ScrollView>
     </Screen>

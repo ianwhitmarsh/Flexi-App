@@ -18,6 +18,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { showAlert } from '@/components/AlertHost';
 import { Button, Card, Screen } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
 import { KIND } from '@/features/trainingVisuals';
@@ -97,14 +98,32 @@ export default function ModulePlayer() {
     setStage('quiz');
   }, [content]);
 
-  const finish = useCallback(async () => {
-    if (!module) return;
-    try {
-      await backend.completeModule(module.id, minutesSince(startedAt));
-    } finally {
-      router.back();
-    }
-  }, [backend, module, router, startedAt]);
+  /**
+   * Hand the attempt to the backend, which grades it. On the live backend that
+   * is the database: the phone's own tally is never what mints a badge.
+   */
+  const [grading, setGrading] = useState(false);
+  const submitAttempt = useCallback(
+    async (final: (number | null)[]) => {
+      if (!module) return;
+      setGrading(true);
+      try {
+        const result = await backend.completeModule(
+          module.id,
+          final.map((a) => (a === null ? -1 : a)),
+          minutesSince(startedAt),
+        );
+        setStage(result.passed ? 'passed' : 'failed');
+      } catch (e: any) {
+        showAlert("Couldn't save your result", e?.message ?? 'Check your connection and try again.');
+      } finally {
+        setGrading(false);
+      }
+    },
+    [backend, module, startedAt],
+  );
+
+  const finish = useCallback(() => router.back(), [router]);
 
   if (loading) {
     return (
@@ -194,10 +213,7 @@ export default function ModulePlayer() {
       setPicked(null);
       setRevealed(false);
       if (lastQ) {
-        const score = answers.filter(
-          (a, i) => a !== null && a === content.questions[i].correctIndex,
-        ).length;
-        setStage(score >= content.passMark ? 'passed' : 'failed');
+        submitAttempt(answers);
       } else {
         setStep(step + 1);
       }
@@ -269,7 +285,12 @@ export default function ModulePlayer() {
         </ScrollView>
         <View style={styles.footer}>
           {revealed ? (
-            <Button title={lastQ ? 'See how you did' : 'Next question'} onPress={advance} style={{ flex: 1 }} />
+            <Button
+              title={lastQ ? 'See how you did' : 'Next question'}
+              onPress={advance}
+              loading={grading}
+              style={{ flex: 1 }}
+            />
           ) : (
             <Button title="Submit answer" onPress={submit} disabled={picked === null} style={{ flex: 1 }} />
           )}

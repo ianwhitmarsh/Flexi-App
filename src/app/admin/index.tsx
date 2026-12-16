@@ -5,9 +5,8 @@
  * backend and the brand, but it is laid out for a desktop browser, not a
  * phone, and is deliberately not in the tab bar. Reach it at /admin.
  *
- * It reads every account, so it runs against the demo backend only — the
- * Supabase implementation of `adminSnapshot` refuses. See the comment there
- * for why a real one needs a server-side admin role.
+ * It reads every account. That is allowed only for Flexi staff (`public.staff`),
+ * enforced by RLS `staff read` policies — `AdminGate` is just the front door.
  */
 
 import { Ionicons } from '@expo/vector-icons';
@@ -173,9 +172,6 @@ export default function AdminDashboard() {
               Everything in the marketplace · generated{' '}
               {new Date(data.generatedAt).toLocaleTimeString()}
             </Text>
-          </View>
-          <View style={styles.demoPill}>
-            <Text style={styles.demoText}>Demo data</Text>
           </View>
         </View>
 
@@ -659,8 +655,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   title: { fontSize: 30, fontWeight: '900', color: palette.text, letterSpacing: -0.8 },
   subtitle: { fontSize: 13.5, color: palette.textMuted, marginTop: 2 },
-  demoPill: { backgroundColor: palette.tintPrimary, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill },
-  demoText: { color: palette.primaryDeep, fontWeight: '800', fontSize: 12 },
 
   nav: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   navItem: {

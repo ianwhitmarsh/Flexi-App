@@ -28,7 +28,7 @@ function groupByShift(rows: InterestedWorker[]) {
 }
 
 export default function Discover() {
-  const { account, backend, isLive } = useSession();
+  const { account, backend } = useSession();
   const router = useRouter();
   const role = account?.role;
 
@@ -145,11 +145,6 @@ export default function Discover() {
             {role === 'business' ? 'Workers who want your shifts' : 'Open shifts near you'}
           </Text>
         </View>
-        {!isLive && (
-          <View style={styles.demoPill}>
-            <Text style={styles.demoText}>Demo</Text>
-          </View>
-        )}
       </View>
 
       {role !== 'business' && !loading && bookings.length > 0 && (
@@ -308,8 +303,6 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 28, fontWeight: '900', color: palette.text, letterSpacing: -0.6 },
   subtitle: { fontSize: 14, color: palette.textMuted, marginTop: 2 },
-  demoPill: { backgroundColor: palette.tintPrimary, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
-  demoText: { color: palette.primaryDeep, fontWeight: '800', fontSize: 12 },
   booked: { paddingHorizontal: 16, paddingBottom: 10, gap: 6 },
   bookedRow: {
     flexDirection: 'row',

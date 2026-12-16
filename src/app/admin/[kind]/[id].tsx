@@ -16,6 +16,7 @@ import { showAlert } from '@/components/AlertHost';
 import { Avatar, Button, Card, Screen } from '@/components/ui';
 import { palette, radius } from '@/constants/theme';
 import { useSession } from '@/lib/session';
+import type { PayrollStatus } from '@/lib/payroll';
 import type { AdminEvent, AdminRecord, AdminRecordKind } from '@/lib/types';
 
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
@@ -71,6 +72,16 @@ export default function AdminRecordScreen() {
    * the audit row, because "someone opened this account" is only useful to
    * whoever reads the log later if it also says why.
    */
+  const setPayroll = async (status: PayrollStatus) => {
+    try {
+      await backend.adminSetPayrollStatus(id, status);
+      showAlert('Saved', status === 'ready' ? 'They can now accept shifts.' : 'They can no longer accept shifts.');
+      load();
+    } catch (e: any) {
+      showAlert('Could not save', e?.message ?? 'Something went wrong.');
+    }
+  };
+
   const openAccount = async () => {
     setBusy(true);
     try {
@@ -162,6 +173,30 @@ export default function AdminRecordScreen() {
                     </View>
                   </>
                 )}
+              </Card>
+            )}
+
+            {record.kind === 'worker' && (
+              <Card style={styles.support}>
+                <View style={styles.supportRow}>
+                  <Ionicons name="shield-checkmark" size={17} color={palette.likeDeep} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.supportTitle}>Payroll onboarding</Text>
+                    <Text style={styles.supportSub}>
+                      Until the payroll provider is connected (BIG-41), confirm here once their W-4,
+                      I-9 and direct deposit are done. Nobody can be booked before this.
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.supportActions}>
+                  <Button
+                    title="Not ready"
+                    variant="secondary"
+                    onPress={() => setPayroll('not_started')}
+                    style={{ flex: 1 }}
+                  />
+                  <Button title="Mark ready" onPress={() => setPayroll('ready')} style={{ flex: 1 }} />
+                </View>
               </Card>
             )}
 

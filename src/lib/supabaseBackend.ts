@@ -7,11 +7,14 @@
 import { decode as decodeBase64 } from 'base64-arraybuffer';
 
 import { MAX_OFFERS_PER_BATCH, type Backend } from './backend';
-import { RESUME_BUCKET } from './config';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { buildAdminRecord, buildAdminSnapshot, buildPayouts, type MarketplaceData } from './adminReports';
+import { RESUME_BUCKET, isPayrollConfigured } from './config';
 import { getPayroll } from './getPayroll';
+import type { ModuleResult } from './backend';
 import type { Payout } from './payouts';
 import type { PayrollStatus } from './payroll';
-import { sendOfferPush } from './push';
 import { getSupabase } from './supabaseClient';
 import { addDaysISO, hasShiftEnded, localDateISO } from './util';
 import type {
@@ -157,6 +160,61 @@ function toMatch(row: any): Match {
     business: row.businesses ? toBusiness(row.businesses) : undefined,
   };
 }
+
+function toCredential(row: any): Credential {
+  return {
+    id: row.id,
+    workerId: row.worker_id,
+    name: row.name,
+    kind: row.kind,
+    issuerName: row.issuer_name ?? undefined,
+    earnedAt: row.earned_at,
+    clearsUntil: row.clears_until ?? undefined,
+    minutes: row.minutes ?? 0,
+  };
+}
+
+function toModule(row: any): TrainingModule {
+  return {
+    id: row.id,
+    name: row.name,
+    kind: row.kind,
+    issuerName: row.issuer_name ?? undefined,
+    summary: row.summary ?? '',
+    minutes: row.minutes,
+    sections: (row.sections ?? []).length,
+    questions: (row.questions ?? []).length,
+    unlocksRoles: row.unlocks_roles ?? [],
+    employerCount: row.employer_count ?? 1,
+    clearanceMonths: row.clearance_months ?? undefined,
+  };
+}
+
+function toImpersonation(row: any): Impersonation {
+  return {
+    id: row.id,
+    userId: row.user_id ?? row.userId,
+    userLabel: row.user_label ?? row.userLabel,
+    role: row.role,
+    startedAt: row.started_at ?? row.startedAt,
+    endedAt: row.ended_at ?? row.endedAt ?? undefined,
+    reason: row.reason,
+  };
+}
+
+/** The message an edge function sent back, rather than "non-2xx status". */
+async function functionError(error: any): Promise<string> {
+  try {
+    const body = await error?.context?.json?.();
+    if (body?.error) return body.error as string;
+  } catch {
+    // fall through
+  }
+  return error?.message ?? 'Something went wrong.';
+}
+
+/** The staff member's own session, kept while they are inside an account. */
+const ACTING_KEY = 'flexi.acting.v1';
 
 function toMessage(row: any): Message {
   return {
@@ -628,7 +686,7 @@ export class SupabaseBackend implements Backend {
       .select();
     if (offerErr) throw offerErr;
 
-    await this.pushOfferTo(unique, shift);
+    await this.pushOfferTo(batchRow.id);
 
     return {
       id: batchRow.id,
@@ -653,17 +711,19 @@ export class SupabaseBackend implements Backend {
    * BIG-57 moves the send to an Edge Function using the service role, which is
    * where reading other people's tokens legitimately belongs.
    */
-  private async pushOfferTo(workerIds: string[], shift: Shift): Promise<void> {
+  /**
+   * Sent from the `send-offer-push` edge function, which reads the workers'
+   * push tokens with the service role. Tokens are device addresses and no
+   * employer's phone is allowed to read them (BIG-89).
+   */
+  private async pushOfferTo(batchId: string): Promise<void> {
     try {
-      const { data } = await this.sb
-        .from('push_tokens')
-        .select('token')
-        .in('user_id', workerIds);
-      await sendOfferPush((data ?? []).map((r) => r.token), shift);
+      await this.sb.functions.invoke('send-offer-push', { body: { batchId } });
     } catch {
       // The offers are already committed; a push is not worth failing them for.
     }
   }
+
 
   async listMyOffers(): Promise<Offer[]> {
     const id = await this.uid();
@@ -742,60 +802,251 @@ export class SupabaseBackend implements Backend {
       shift: row.shifts ? toShift(row.shifts) : undefined,
     }));
   }
-  /**
-   * Empty until the credentials table lands.
-   *
-   * Deliberately empty rather than throwing: an account with no training
-   * recorded is a real, ordinary state, and the profile should render it
-   * calmly. Once BIG-94 ships the schema this reads from it. Do NOT fall back
-   * to the demo seed here — showing a live worker badges they never earned
-   * would be a false record of training.
-   */
+  // ---- training ----
   async listMyCredentials(): Promise<Credential[]> {
-    return [];
+    const id = await this.uid();
+    const { data, error } = await this.sb.from('credentials').select('*').eq('worker_id', id);
+    if (error) throw error;
+    return (data ?? []).map(toCredential);
   }
 
-  /** Empty until the modules table lands, for the same reason as above. */
   async listTrainingCatalog(): Promise<TrainingModule[]> {
-    return [];
+    const { data, error } = await this.sb
+      .from('training_modules')
+      .select('*')
+      .eq('published', true)
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map(toModule);
   }
 
-  async getModuleContent(): Promise<ModuleContent | null> {
-    return null;
+  async getModuleContent(moduleId: string): Promise<ModuleContent | null> {
+    const { data, error } = await this.sb
+      .from('training_modules')
+      .select('id, pass_mark, sections, questions')
+      .eq('id', moduleId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    const sections = (data.sections ?? []) as ModuleContent['sections'];
+    const questions = (data.questions ?? []) as ModuleContent['questions'];
+    if (sections.length === 0 && questions.length === 0) return null;
+    return { moduleId: data.id, passMark: data.pass_mark, sections, questions };
   }
 
-  async completeModule(): Promise<Credential> {
-    throw new Error('Training is not available on the live backend yet.');
+  /** Graded by `complete_module` in the database, so a badge needs a real pass. */
+  async completeModule(moduleId: string, answers: number[], minutes: number): Promise<ModuleResult> {
+    const { data, error } = await this.sb.rpc('complete_module', {
+      p_module_id: moduleId,
+      p_answers: answers,
+      p_minutes: minutes,
+    });
+    if (error) throw error;
+    return data as ModuleResult;
   }
 
   async listEmployerTraining(): Promise<EmployerTrainingModule[]> {
-    return [];
+    const id = await this.uid();
+    const { data: mods, error } = await this.sb
+      .from('training_modules')
+      .select('*')
+      .eq('business_id', id);
+    if (error) throw error;
+    if (!mods || mods.length === 0) return [];
+
+    // RLS returns exactly the credentials for training this employer publishes.
+    const { data: creds } = await this.sb
+      .from('credentials')
+      .select('*, worker_profiles(full_name, avatar_url)');
+    const company = (await this.getAccount())?.business?.companyName;
+
+    return mods.map((row) => {
+      const module = toModule(row);
+      return {
+        module,
+        completions: (creds ?? [])
+          .filter((c) => c.name === module.name)
+          .map((c) => ({
+            workerId: c.worker_id,
+            workerName: c.worker_profiles?.full_name ?? 'Worker',
+            avatarUrl: c.worker_profiles?.avatar_url ?? undefined,
+            earnedAt: c.earned_at,
+            clearsUntil: c.clears_until ?? undefined,
+            minutes: c.minutes,
+            viaIssuer: c.issuer_name && c.issuer_name !== company ? c.issuer_name : undefined,
+          }))
+          .sort((a, b) => b.earnedAt.localeCompare(a.earnedAt)),
+      };
+    });
   }
 
-  async adminCreateModule(): Promise<TrainingModule> {
-    throw new Error('Writing modules is not available on the live backend yet.');
+  async adminCreateModule(input: NewModuleInput): Promise<TrainingModule> {
+    const { data, error } = await this.sb
+      .from('training_modules')
+      .insert({
+        issuer_name: input.issuerName?.trim() || null,
+        name: input.name.trim(),
+        kind: input.kind,
+        summary: input.summary.trim(),
+        minutes: input.minutes,
+        clearance_months: input.clearanceMonths ?? null,
+        unlocks_roles: input.unlocksRoles,
+        employer_count: input.employerCount,
+        pass_mark: input.passMark,
+        sections: input.sections,
+        questions: input.questions,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return toModule(data);
   }
 
-  async adminActAs(): Promise<Impersonation> {
-    throw new Error('Support access is not available on the live backend yet.');
+  // ---- back office (Flexi staff only; enforced by RLS) ----
+  async isStaff(): Promise<boolean> {
+    const { data, error } = await this.sb.rpc('is_staff');
+    if (error) return false;
+    return data === true;
   }
 
-  async adminStopActingAs(): Promise<void> {}
-
-  async getActingAs(): Promise<Impersonation | null> {
-    return null;
+  /**
+   * Everything, as staff. RLS `staff read` policies are what allow it; for
+   * anyone else these queries return only their own rows, so the reports would
+   * simply be about them — but `isStaff` gates the screen first.
+   */
+  private async loadMarketplace(): Promise<MarketplaceData> {
+    const all = async (table: string, select = '*') => {
+      const { data, error } = await this.sb.from(table).select(select).limit(10000);
+      if (error) throw error;
+      return (data ?? []) as any[];
+    };
+    const [profiles, workers, businesses, shifts, swipes, matches, messages, offers, bookings] =
+      await Promise.all([
+        all('profiles'),
+        all('worker_profiles'),
+        all('businesses'),
+        all('shifts'),
+        all('swipes'),
+        all('matches'),
+        all('messages'),
+        all('offers'),
+        all('bookings'),
+      ]);
+    const workerById = new Map(workers.map((w) => [w.id, toWorker(w)]));
+    const businessById = new Map(businesses.map((b) => [b.id, toBusiness(b)]));
+    const accounts: MarketplaceData['accounts'] = {};
+    for (const p of profiles) {
+      accounts[p.id] = {
+        userId: p.id,
+        email: p.email ?? '',
+        role: p.role ?? null,
+        worker: workerById.get(p.id),
+        business: businessById.get(p.id),
+      };
+    }
+    return {
+      accounts,
+      shifts: shifts.map(toShift),
+      swipes: swipes.map((sw) => ({
+        id: sw.id,
+        swiperId: sw.swiper_id,
+        role: sw.role,
+        shiftId: sw.shift_id,
+        workerId: sw.worker_id,
+        direction: sw.direction,
+        createdAt: sw.created_at,
+      })),
+      matches: matches.map(toMatch),
+      messages: messages.map(toMessage),
+      offers: offers.map(toOffer),
+      bookings: bookings.map(toBooking),
+    };
   }
 
-  async adminAccessLog(): Promise<Impersonation[]> {
-    return [];
+  async adminSnapshot(): Promise<AdminSnapshot> {
+    return buildAdminSnapshot(await this.loadMarketplace());
+  }
+
+  async adminRecord(kind: AdminRecordKind, id: string): Promise<AdminRecord | null> {
+    return buildAdminRecord(await this.loadMarketplace(), kind, id);
   }
 
   async adminPayouts(): Promise<Payout[]> {
-    throw new Error('Payouts are not available on the live backend yet.');
+    return buildPayouts(await this.loadMarketplace());
   }
 
-  async resetDemoData(): Promise<void> {
-    throw new Error('There is no demo data to reset on the live backend.');
+  /** Until the payroll provider's webhook exists, staff confirm onboarding. */
+  async adminSetPayrollStatus(workerId: string, status: PayrollStatus): Promise<void> {
+    const { error } = await this.sb
+      .from('worker_profiles')
+      .update({ payroll_status: status })
+      .eq('id', workerId);
+    if (error) throw error;
+  }
+
+  async adminAccessLog(): Promise<Impersonation[]> {
+    const { data, error } = await this.sb
+      .from('staff_access_log')
+      .select('*')
+      .order('started_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map(toImpersonation);
+  }
+
+  /**
+   * Open someone's account as staff.
+   *
+   * The `staff-act-as` edge function checks the caller is staff, writes the
+   * log row, and returns a one-time sign-in token for the target. The staff
+   * member's own session is kept on the device so leaving can restore it.
+   */
+  async adminActAs(userId: string, reason: string): Promise<Impersonation> {
+    const { data: own } = await this.sb.auth.getSession();
+    if (!own.session) throw new Error('Not signed in');
+    const { data, error } = await this.sb.functions.invoke('staff-act-as', {
+      body: { userId, reason },
+    });
+    if (error) throw new Error(await functionError(error));
+    const entry = toImpersonation(data.entry);
+    await AsyncStorage.setItem(
+      ACTING_KEY,
+      JSON.stringify({
+        entry,
+        staff: {
+          access_token: own.session.access_token,
+          refresh_token: own.session.refresh_token,
+        },
+      }),
+    );
+    const { error: otpErr } = await this.sb.auth.verifyOtp({
+      token_hash: data.tokenHash,
+      type: 'magiclink',
+    });
+    if (otpErr) {
+      await AsyncStorage.removeItem(ACTING_KEY);
+      throw otpErr;
+    }
+    return entry;
+  }
+
+  async adminStopActingAs(): Promise<void> {
+    const raw = await AsyncStorage.getItem(ACTING_KEY);
+    if (!raw) return;
+    const { entry, staff } = JSON.parse(raw) as {
+      entry: Impersonation;
+      staff: { access_token: string; refresh_token: string };
+    };
+    await AsyncStorage.removeItem(ACTING_KEY);
+    await this.sb.auth.signOut({ scope: 'local' });
+    const { error } = await this.sb.auth.setSession(staff);
+    if (error) throw new Error('Your staff session expired. Sign in again.');
+    await this.sb.rpc('end_staff_access', { p_id: entry.id });
+  }
+
+  async getActingAs(): Promise<Impersonation | null> {
+    const raw = await AsyncStorage.getItem(ACTING_KEY);
+    if (!raw) return null;
+    return (JSON.parse(raw) as { entry: Impersonation }).entry;
   }
 
   async deleteAccount(): Promise<void> {
@@ -818,30 +1069,6 @@ export class SupabaseBackend implements Backend {
       shift: row.shifts ? toShift(row.shifts) : undefined,
     }));
   }
-  /**
-   * Deliberately unimplemented.
-   *
-   * Every read here runs as the signed-in user under row-level security, which
-   * is what keeps one worker from reading another's profile or résumé. An
-   * admin view needs the opposite, and doing that from the client would mean
-   * shipping a service-role key into the bundle — handing every user the
-   * ability to read the entire database.
-   *
-   * The real one belongs behind a server-side admin role with an audit trail.
-   */
-  async adminSnapshot(): Promise<AdminSnapshot> {
-    throw new Error(
-      'The back office is not available against the live backend yet. It needs a server-side admin role; see BIG-93.',
-    );
-  }
-
-  /** Refused for the same reason as `adminSnapshot`. */
-  async adminRecord(_kind: AdminRecordKind, _id: string): Promise<AdminRecord | null> {
-    throw new Error(
-      'The back office is not available against the live backend yet. It needs a server-side admin role; see BIG-93.',
-    );
-  }
-
   async listTimesheets(): Promise<Booking[]> {
     const id = await this.uid();
     const { data, error } = await this.sb
@@ -860,16 +1087,12 @@ export class SupabaseBackend implements Backend {
       .filter((b) => b.shift && hasShiftEnded(b.shift));
   }
 
+  /** `approve_timesheet` checks ownership, that the shift ended, and records who approved. */
   async approveTimesheet(bookingId: string): Promise<void> {
-    const id = await this.uid();
-    const { error } = await this.sb
-      .from('bookings')
-      .update({ status: 'completed' })
-      .eq('id', bookingId)
-      .eq('business_id', id)
-      .eq('status', 'confirmed');
+    const { error } = await this.sb.rpc('approve_timesheet', { p_booking_id: bookingId });
     if (error) throw error;
   }
+
 
 
 
@@ -883,6 +1106,14 @@ export class SupabaseBackend implements Backend {
 
   // ---- payroll onboarding ----
   async startPayrollSetup(): Promise<{ status: PayrollStatus; onboardingUrl: string }> {
+    // With no payroll provider connected (BIG-41), the demo provider would
+    // report "ready" for someone who has filled in no W-4, I-9 or bank details.
+    // Flexi staff confirm onboarding by hand until then.
+    if (!isPayrollConfigured) {
+      throw new Error(
+        "Payroll setup isn't open in the app yet. Flexi will contact you to finish your tax and payment details.",
+      );
+    }
     const id = await this.uid();
     const { data: profile, error } = await this.sb
       .from('worker_profiles')

@@ -29,7 +29,8 @@ async function rivalEmployer(db) {
   const id = '00000000-0000-4000-8000-0000000000b1';
   await db.exec(`
     insert into auth.users (id) values ('${id}');
-    insert into public.profiles (id, email, role) values ('${id}', 'rival@example.com', 'business');
+    insert into public.profiles (id, email, role) values ('${id}', 'rival@example.com', 'business')
+      on conflict (id) do update set email = excluded.email, role = excluded.role;
     insert into public.businesses (id, company_name, category, city, about, contact_name)
       values ('${id}', 'Rival Coffee', 'Restaurant', 'Dallas', '', 'Pat');
   `);
@@ -41,7 +42,8 @@ async function otherWorker(db, n = 9) {
   const id = `00000000-0000-4000-8000-0000000000f${n}`;
   await db.exec(`
     insert into auth.users (id) values ('${id}');
-    insert into public.profiles (id, email, role) values ('${id}', 'other${n}@example.com', 'worker');
+    insert into public.profiles (id, email, role) values ('${id}', 'other${n}@example.com', 'worker')
+      on conflict (id) do update set email = excluded.email, role = excluded.role;
     insert into public.worker_profiles
       (id, full_name, headline, bio, city, skills, years_experience, availability)
       values ('${id}', 'Other Worker', 'Cook', '', 'Dallas', '{}', 3, '{}');
@@ -103,21 +105,16 @@ describe('a worker cannot read another worker', () => {
     assert.deepEqual(r.rows.map((x) => x.id), [worker]);
   });
 
-  it('but can see other worker_profiles, which are listings', async () => {
-    // Deliberately asserting the *permissive* side too. `workers readable` is
-    // `auth.role() = 'authenticated'` on purpose — an employer has to be able
-    // to read a candidate — so a test that only checked denials would call this
-    // a leak when it is the design.
-    //
-    // That openness includes `resume_url`, which is a reference to a private
-    // object. Whether that is right is BIG-91; this test records what the
-    // schema does today, not a decision that it should. If BIG-91 tightens it,
-    // this test changes with it.
+  it('cannot see other worker_profiles (BIG-91)', async () => {
+    // This used to assert the opposite: `workers readable` was true for any
+    // signed-in user, so every account could list every worker's name, city,
+    // bio and résumé reference. Now a worker sees only their own row; an
+    // employer sees workers connected to their shifts (rls covers that below).
     const r = await asUser(db, worker, () =>
       db.query(`select id from public.worker_profiles order by id`),
     );
-    assert.ok(r.rows.length >= 2, 'listings are readable by any signed-in user');
-    assert.ok(r.rows.some((x) => x.id === other));
+    assert.deepEqual(r.rows.map((x) => x.id), [worker]);
+    assert.ok(!r.rows.some((x) => x.id === other));
   });
 
   it('cannot write another worker profile', async () => {

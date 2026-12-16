@@ -50,7 +50,8 @@ describe('converting a database that already holds numeric rates', () => {
     await db.exec(`
       insert into auth.users (id) values ('${E}'), ('${W}');
       insert into public.profiles (id, email, role) values
-        ('${E}', 'e@example.com', 'business'), ('${W}', 'w@example.com', 'worker');
+        ('${E}', 'e@example.com', 'business'), ('${W}', 'w@example.com', 'worker')
+      on conflict (id) do update set email = excluded.email, role = excluded.role;
       insert into public.businesses (id, company_name, category, city, about, contact_name)
         values ('${E}', 'Blue Harbor Coffee', 'Restaurant', 'Dallas', '', 'Sam');
       insert into public.worker_profiles

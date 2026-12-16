@@ -34,6 +34,13 @@ import type {
   WorkerProfile,
 } from './types';
 
+/** A graded quiz attempt. */
+export interface ModuleResult {
+  passed: boolean;
+  correct: number;
+  passMark: number;
+}
+
 /** Most workers an employer can put in one offer batch (AC-2). */
 export const MAX_OFFERS_PER_BATCH = 10;
 
@@ -148,14 +155,14 @@ export interface Backend {
   getModuleContent(moduleId: string): Promise<ModuleContent | null>;
 
   /**
-   * Record a pass. Mints the permanent badge and, where the module's clearance
-   * expires, dates it from now.
+   * Submit a quiz attempt. Graded by the backend — the database on the live
+   * one — so a badge cannot exist without a pass. On a pass it mints the
+   * permanent badge or renews the clearance on one already held.
    *
-   * `minutes` is the worker's actual time in the module, which is paid working
-   * time. Passing twice does not mint a second badge — it refreshes the
-   * clearance on the one already held. See BIG-94.
+   * `minutes` is the worker's time in the module, which is paid; the backend
+   * clamps it. The score comes back to the worker and is stored nowhere.
    */
-  completeModule(moduleId: string, minutes: number): Promise<Credential>;
+  completeModule(moduleId: string, answers: number[], minutes: number): Promise<ModuleResult>;
 
   /**
    * The current employer's modules and who has passed each one.
@@ -193,14 +200,14 @@ export interface Backend {
    */
   adminPayouts(): Promise<Payout[]>;
 
+  /** Whether the signed-in account is Flexi staff. Gates the back office. */
+  isStaff(): Promise<boolean>;
+
   /**
-   * Throw away every local change and reseed the demo. Demo backend only.
-   *
-   * Exists because a phone has no browser console: the demo stores its data on
-   * the device and seeds relative dates, so after a few weeks "upcoming" shifts
-   * are in the past and there was no way to get a fresh set back.
+   * Set a worker's payroll status. Staff only, and only until the payroll
+   * provider's webhook does it (BIG-41).
    */
-  resetDemoData(): Promise<void>;
+  adminSetPayrollStatus(workerId: string, status: PayrollStatus): Promise<void>;
 
   /**
    * Delete the signed-in account, from inside the app (App Store Review

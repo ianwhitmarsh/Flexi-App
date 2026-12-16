@@ -104,7 +104,10 @@ describe('applying schema.sql to a database that already has it', () => {
     // 33 → 34 with account deletion: `deletion request self read`. Writes to
     // that table are deliberately policy-less — the only way in is
     // `request_account_deletion()`.
-    assert.equal(once.policies.length, 34);
+    // 34 → 54 with the live backend: a `staff read` policy on each of 13
+    // tables, staff self read, staff deletion completion, staff payroll update,
+    // two training-module policies, credentials, and the staff access log.
+    assert.equal(once.policies.length, 54);
   });
 });
 
